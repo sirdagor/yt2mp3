@@ -1,0 +1,11 @@
+# Build & PyInstaller artifacts
+build/
+dist/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local GUI config
+yt2mp3_config.json
+dist/yt2mp3_config.json
