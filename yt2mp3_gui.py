@@ -36,6 +36,9 @@ PROGRESS_RE = re.compile(
     r"^\[download\]\s+(?P<pct>\d+(?:\.\d+)?)%\s+of\s+(?P<total>\S+)\s+"
     r"at\s+(?P<speed>\S+)\s+ETA\s+(?P<eta>\S+)\s+(?P<file>.+?)\s*$"
 )
+LIVE_PROGRESS_RE = re.compile(
+    r"^\[download\]\s+LIVE\s+(?P<downloaded>\S+)\s+at\s+(?P<speed>\S+)\s+(?P<file>.+?)\s*$"
+)
 ITEM_RE = re.compile(r"^\[item\]\s+(?P<idx>\d+)/(?P<total>\d+)(?:\s+(?P<name>.+))?\s*$")
 
 PALETTE = {
@@ -87,13 +90,27 @@ def parse_item_line(line):
     }
 
 
-def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None):
-    """Buduje listę argumentów CLI dla yt2mp3.py na podstawie wybranego trybu."""
+def parse_live_progress_line(line):
+    """Wyciąga dane postępu dla transmisji na żywo z linii `[download] LIVE ...`."""
+    match = LIVE_PROGRESS_RE.match((line or "").strip())
+    if not match:
+        return None
+    return {
+        "downloaded": match.group("downloaded"),
+        "speed": match.group("speed"),
+        "file": match.group("file"),
+    }
+
+
+def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3"):
+    """Buduje listę argumentów CLI dla yt2mp3.py na podstawie wybranego trybu i formatu."""
     cmd = [python_exe or sys.executable, str(cli_script), url, "--out", out]
     if playlist_mode == "single":
         cmd.append("--no-playlist")
     elif playlist_mode == "playlist":
         cmd.append("--playlist")
+    if media_format == "mp4":
+        cmd.extend(["--format", "mp4"])
     return cmd
 
 
@@ -162,7 +179,7 @@ class Yt2Mp3Gui:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("YT2MP3 — YouTube & Spotify to MP3")
+        self.root.title("YT2MP3 — YouTube, Spotify & Twitch")
         self.root.geometry("820x640")
         self.root.minsize(680, 520)
         self.root.configure(bg=PALETTE["bg"])
@@ -295,7 +312,7 @@ class Yt2Mp3Gui:
         ttk.Label(header_left, text="YT2MP3", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             header_left,
-            text="Pobieranie audio z YouTube i Spotify do wysokiej jakości MP3 (VBR q=0)",
+            text="Pobieranie audio (MP3) lub wideo (MP4) z YouTube, Spotify i Twitch",
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(2, 0))
 
@@ -307,7 +324,7 @@ class Yt2Mp3Gui:
         url_card, url_inner = self._make_card(container)
         url_card.pack(fill="x", pady=(0, 10))
 
-        ttk.Label(url_inner, text="Źródło (YouTube / Spotify)", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(url_inner, text="Źródło (YouTube / Spotify / Twitch)", style="CardTitle.TLabel").pack(anchor="w")
         url_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         url_row.pack(fill="x", pady=(8, 8))
 
@@ -339,6 +356,23 @@ class Yt2Mp3Gui:
                 style="Modern.TRadiobutton",
             ).pack(side="left", padx=(0, 12))
 
+        format_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        format_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(format_row, text="Format:", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+        self.format_var = tk.StringVar(value=self.config.get("media_format", "mp3"))
+        for value, label in (
+            ("mp3", "Audio (MP3)"),
+            ("mp4", "Wideo (MP4)"),
+        ):
+            ttk.Radiobutton(
+                format_row,
+                text=label,
+                value=value,
+                variable=self.format_var,
+                command=self._update_download_button_label,
+                style="Modern.TRadiobutton",
+            ).pack(side="left", padx=(0, 12))
+
         # Karta 2: Folder docelowy
         folder_card, folder_inner = self._make_card(container)
         folder_card.pack(fill="x", pady=(0, 12))
@@ -366,6 +400,7 @@ class Yt2Mp3Gui:
             action_row, text="Pobierz MP3", style="Primary.TButton", command=self._start_download
         )
         self.download_btn.pack(side="left")
+        self._update_download_button_label()
 
         self.cancel_btn = ttk.Button(
             action_row, text="Stop", style="Stop.TButton", command=self._cancel, state="disabled"
@@ -376,7 +411,7 @@ class Yt2Mp3Gui:
             side="right"
         )
 
-        self.status_var = tk.StringVar(value="Wklej link YouTube lub Spotify i kliknij „Pobierz MP3”.")
+        self.status_var = tk.StringVar(value="Wklej link YouTube, Spotify lub Twitch i kliknij „Pobierz”.")
         ttk.Label(container, textvariable=self.status_var, style="Status.TLabel").pack(anchor="w", pady=(0, 4))
 
         self.progress = ttk.Progressbar(
@@ -417,6 +452,10 @@ class Yt2Mp3Gui:
         self.log.tag_config("success", foreground=PALETTE["success"])
         self.log.tag_config("warning", foreground=PALETTE["warning"])
         self.log.tag_config("error", foreground=PALETTE["error"])
+
+    def _update_download_button_label(self):
+        fmt = (self.format_var.get() or "mp3").upper()
+        self.download_btn.configure(text=f"Pobierz {fmt}")
 
     def _set_badge(self, text, color):
         self.badge_var.set(text)
@@ -480,6 +519,20 @@ class Yt2Mp3Gui:
             return
 
         self._log(line)
+        live = parse_live_progress_line(line)
+        if live:
+            if str(self.progress.cget("mode")) != "indeterminate":
+                self.progress.configure(mode="indeterminate")
+                self.progress.start(12)
+            self._set_badge("LIVE", PALETTE["accent"])
+            prefix = (
+                f"Plik {self.current_item} z {self.total_items} • "
+                if self.current_item and self.total_items
+                else ""
+            )
+            self.status_var.set(f"{prefix}LIVE • {live['downloaded']} • {live['speed']} • {live['file']}")
+            return
+
         parsed = parse_progress_line(line)
         if parsed:
             if str(self.progress.cget("mode")) != "determinate":
@@ -512,7 +565,7 @@ class Yt2Mp3Gui:
             return
         url = self.url_var.get().strip()
         if not url:
-            messagebox.showwarning("Uwaga", "Wklej URL YouTube lub Spotify.")
+            messagebox.showwarning("Uwaga", "Wklej URL YouTube, Spotify lub Twitch.")
             return
         out = self.folder_var.get().strip()
         if not out:
@@ -520,6 +573,7 @@ class Yt2Mp3Gui:
             return
 
         mode = self.playlist_mode_var.get()
+        fmt = self.format_var.get()
         self.cancel_event.clear()
         self.current_item = None
         self.total_items = None
@@ -530,16 +584,16 @@ class Yt2Mp3Gui:
         self.progress.configure(mode="indeterminate", value=0.0)
         self.progress.start(12)
 
-        save_config(CONFIG_FILE, {"output_folder": out, "playlist_mode": mode})
+        save_config(CONFIG_FILE, {"output_folder": out, "playlist_mode": mode, "media_format": fmt})
         self._log(f">>> Start: {url}")
-        self._log(f">>> Folder: {out} | Tryb: {mode}")
+        self._log(f">>> Folder: {out} | Tryb: {mode} | Format: {fmt.upper()}")
 
         self.worker_thread = threading.Thread(
-            target=self._run_backend, args=(url, out, mode), daemon=True
+            target=self._run_backend, args=(url, out, mode, fmt), daemon=True
         )
         self.worker_thread.start()
 
-    def _run_backend(self, url, out, mode):
+    def _run_backend(self, url, out, mode, fmt):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
         try:
@@ -548,6 +602,7 @@ class Yt2Mp3Gui:
                     url,
                     out_dir=out,
                     playlist_mode=mode,
+                    media_format=fmt,
                     cancel_event=self.cancel_event,
                 )
         except yt2mp3.DownloadCancelled:

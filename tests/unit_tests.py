@@ -9,6 +9,7 @@ Run:
     python -m pytest tests/
 """
 
+import io
 import os
 import sys
 import tempfile
@@ -61,14 +62,18 @@ sys.modules["yt_dlp.utils"] = _FakeYTDLPUtils()
 from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     DownloadCancelled,
     _YdlLogger,
+    _format_download_error,
     get_spotify_resource_type,
     handle_spotify,
     is_spotify_url,
+    is_twitch_url,
     is_youtube_mix_with_video,
     parse_description_timestamps,
+    parse_m3u8_segments,
     parse_spotify_track_html,
     postprocessor_hook,
     progress_hook,
+    record_live_stream,
     run_download,
     safe_name,
     time_to_seconds,
@@ -80,6 +85,7 @@ from yt2mp3_gui import (  # noqa: E402
     get_app_dir,
     load_config,
     parse_item_line,
+    parse_live_progress_line,
     parse_progress_line,
     save_config,
 )
@@ -324,6 +330,11 @@ class TestGuiHelpers(unittest.TestCase):
         pl_cmd = build_cli_command("yt2mp3.py", "https://u", "D:\\mp3", "playlist", python_exe="py")
         self.assertEqual(pl_cmd[-1], "--playlist")
 
+        mp4_cmd = build_cli_command(
+            "yt2mp3.py", "https://u", "D:\\mp3", "auto", python_exe="py", media_format="mp4"
+        )
+        self.assertEqual(mp4_cmd[-2:], ["--format", "mp4"])
+
     def test_config_roundtrip_and_invalid_json(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cfg_path = Path(tmpdir) / "cfg.json"
@@ -448,6 +459,167 @@ class TestEmbeddedBackendAndCancel(unittest.TestCase):
                 postprocessor_hook({"status": "started"})
         finally:
             yt2mp3._active_cancel_event = None
+
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_single_video_mp4_mode(self, mock_yt_dlp):
+        from yt2mp3 import handle_single_video
+
+        info = {"title": "Filmik", "id": "vid_mp4", "chapters": [], "description": ""}
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        handle_single_video("https://youtube.com/watch?v=vid_mp4", info, Path("/tmp/out"), media_format="mp4")
+        opts = mock_yt_dlp.YoutubeDL.call_args[0][0]
+        self.assertEqual(opts["format"], "bestvideo+bestaudio/best")
+        self.assertEqual(opts["merge_output_format"], "mp4")
+        self.assertNotIn("postprocessors", opts)
+
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_playlist_mp4_mode(self, mock_yt_dlp):
+        from yt2mp3 import handle_playlist
+
+        info = {"_type": "playlist", "title": "Wideo Lista", "playlist_count": 2, "entries": [{"id": "1"}, {"id": "2"}]}
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with patch("yt2mp3.Path.mkdir"):
+            handle_playlist("https://youtube.com/playlist?list=PL1", info, Path("/tmp/out"), media_format="mp4")
+
+        opts = mock_yt_dlp.YoutubeDL.call_args[0][0]
+        self.assertEqual(opts["format"], "bestvideo+bestaudio/best")
+        self.assertEqual(opts["merge_output_format"], "mp4")
+        self.assertNotIn("postprocessors", opts)
+
+
+class TestTwitchSupport(unittest.TestCase):
+    def test_is_twitch_url(self):
+        self.assertTrue(is_twitch_url("https://www.twitch.tv/videos/123456789"))
+        self.assertTrue(is_twitch_url("https://clips.twitch.tv/SomeClipSlug"))
+        self.assertTrue(is_twitch_url("https://twitch.tv/streamer"))
+        self.assertFalse(is_twitch_url("https://www.youtube.com/watch?v=Zv6NPP5KcFg"))
+
+    def test_format_download_error_sub_only(self):
+        err = Exception("This video is only available to subscribers.")
+        formatted = _format_download_error("https://www.twitch.tv/videos/123456789", err)
+        self.assertIn("subskrybentów", formatted)
+
+    def test_progress_hook_live_stream_output(self):
+        import yt2mp3
+
+        yt2mp3._last_progress.clear()
+        with patch("builtins.print") as mock_print:
+            progress_hook(
+                {
+                    "status": "downloading",
+                    "downloaded_bytes": 10 * 1024 * 1024,
+                    "total_bytes": 0,
+                    "speed": 2 * 1024 * 1024,
+                    "filename": "stream.mp4",
+                    "info_dict": {"is_live": True},
+                }
+            )
+            mock_print.assert_called_once()
+            printed = mock_print.call_args[0][0]
+            self.assertIn("[download] LIVE", printed)
+            self.assertIn("10.00MiB", printed)
+            self.assertIn("2.00MiB/s", printed)
+
+    def test_parse_live_progress_line(self):
+        parsed = parse_live_progress_line("[download] LIVE  124.50MiB at 3.20MiB/s  stream.mp4")
+        self.assertEqual(parsed, {"downloaded": "124.50MiB", "speed": "3.20MiB/s", "file": "stream.mp4"})
+        self.assertIsNone(parse_live_progress_line("[download]  45.2% of 12.34MiB at 1.23MiB/s ETA 00:15  song.webm"))
+
+    @patch("yt2mp3.handle_single_video")
+    @patch("yt2mp3.ensure_ffmpeg", return_value="ffmpeg")
+    @patch("yt2mp3.yt_dlp")
+    def test_run_download_live_stream_announces_live(self, mock_yt_dlp, _mock_ff, mock_single):
+        mock_ydl_instance = MagicMock()
+        mock_ydl_instance.extract_info.return_value = {
+            "title": "Live Stream",
+            "id": "live1",
+            "is_live": True,
+        }
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch("builtins.print") as mock_print:
+            run_download("https://www.twitch.tv/streamer", out_dir=tmpdir, media_format="mp4")
+            mock_single.assert_called_once()
+            messages = [call.args[0] for call in mock_print.call_args_list if call.args]
+            self.assertTrue(any("LIVE" in m for m in messages))
+
+    def test_record_live_stream_returns_false_without_url(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self.assertFalse(record_live_stream({"title": "No URL"}, Path(tmpdir)))
+
+    @patch("yt2mp3.subprocess.Popen")
+    def test_record_live_stream_sends_q_on_cancel_and_saves_mp4(self, mock_popen):
+        import yt2mp3
+
+        mock_proc = MagicMock()
+        mock_proc.stdout = io.StringIO("")
+        mock_proc.stdin = MagicMock()
+        mock_proc.poll.return_value = None
+        mock_proc.wait.return_value = 0
+        mock_proc.returncode = 0
+        mock_popen.return_value = mock_proc
+
+        ev = threading.Event()
+        ev.set()
+        yt2mp3._active_cancel_event = ev
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                info = {"title": "Test Live", "url": "https://example.com/live.m3u8"}
+                with self.assertRaises(DownloadCancelled):
+                    record_live_stream(info, Path(tmpdir), ffmpeg_path="ffmpeg", media_format="mp4")
+                mock_proc.stdin.write.assert_called_with("q\n")
+                cmd = mock_popen.call_args[0][0]
+                self.assertIn("-movflags", cmd)
+                self.assertTrue(cmd[-1].endswith(".mp4"))
+        finally:
+            yt2mp3._active_cancel_event = None
+
+    def test_parse_m3u8_segments_filters_twitch_stitched_ads(self):
+        playlist = """#EXTM3U
+#EXT-X-DATERANGE:ID="stitched-ad-1",CLASS="twitch-stitched-ad",DURATION=4.0
+#EXTINF:2.0,Amazon
+https://cdn.example.com/ad_1.ts
+#EXTINF:2.0,Amazon
+https://cdn.example.com/ad_2.ts
+#EXT-X-DISCONTINUITY
+#EXT-X-DATERANGE:ID="live-1",CLASS="twitch-live"
+#EXTINF:2.0,live
+https://cdn.example.com/stream_1.ts
+#EXTINF:2.0,stitched-ad
+https://cdn.example.com/ad_3.ts
+#EXTINF:2.0,live
+https://cdn.example.com/stream_2.ts
+"""
+        init_url, segs = parse_m3u8_segments(playlist, "https://cdn.example.com/index.m3u8")
+        self.assertIsNone(init_url)
+        self.assertEqual(
+            segs,
+            [
+                ("https://cdn.example.com/ad_1.ts", True),
+                ("https://cdn.example.com/ad_2.ts", True),
+                ("https://cdn.example.com/stream_1.ts", False),
+                ("https://cdn.example.com/ad_3.ts", True),
+                ("https://cdn.example.com/stream_2.ts", False),
+            ],
+        )
+
+    @patch("yt2mp3.record_twitch_live_no_ads", return_value=True)
+    def test_record_live_stream_uses_ad_filter_for_twitch(self, mock_twitch_rec):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            info = {"title": "Twitch Stream", "url": "https://usher.ttvnw.net/live.m3u8"}
+            res = record_live_stream(
+                info,
+                Path(tmpdir),
+                ffmpeg_path="ffmpeg",
+                media_format="mp4",
+                source_url="https://www.twitch.tv/piotrmaciejczak",
+            )
+            self.assertTrue(res)
+            mock_twitch_rec.assert_called_once()
 
 
 if __name__ == "__main__":

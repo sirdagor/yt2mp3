@@ -14,6 +14,7 @@ Uruchomienie:
 """
 
 import argparse
+from collections import deque
 import glob
 import html as html_lib
 import importlib.util
@@ -23,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -185,25 +187,35 @@ def progress_hook(d):
     if status == "downloading":
         total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
         downloaded = d.get("downloaded_bytes") or 0
-        pct = (downloaded / total * 100) if total else 0.0
+        is_live = bool(info.get("is_live")) or (total == 0 and downloaded > 0)
         speed = d.get("speed") or 0
         eta = d.get("eta") or 0
-        filename = d.get("filename") or ""
-        filename = Path(filename).name
+        filename = Path(d.get("filename") or "").name
+        speed_mb = speed / 1024 / 1024 if speed else 0
 
         key = filename
         last = _last_progress.get(key)
-        # Drukuj tylko gdy postęp zmienił się conajmniej o 1% lub minęła sekunda.
         now = time.time()
+
+        if is_live:
+            downloaded_mb = downloaded / 1024 / 1024
+            if last is not None and abs(downloaded_mb - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
+                return
+            _last_progress[key] = (downloaded_mb, now)
+            print(f"[download] LIVE  {downloaded_mb:.2f}MiB at {speed_mb:.2f}MiB/s  {filename}", flush=True)
+            return
+
+        pct = (downloaded / total * 100) if total else 0.0
+        # Drukuj tylko gdy postęp zmienił się co najmniej o 1% lub minęła sekunda.
         if last is not None and abs(pct - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
             return
         _last_progress[key] = (pct, now)
 
-        speed_mb = speed / 1024 / 1024 if speed else 0
         eta_str = f"{eta:02d}:{(eta % 60):02d}" if eta else "--:--"
         total_mb = total / 1024 / 1024 if total else 0
         print(
-            f"[download] {pct:5.1f}% of {total_mb:.2f}MiB at {speed_mb:.2f}MiB/s ETA {eta_str}  {filename}"
+            f"[download] {pct:5.1f}% of {total_mb:.2f}MiB at {speed_mb:.2f}MiB/s ETA {eta_str}  {filename}",
+            flush=True,
         )
     elif status == "finished":
         filename = Path(d.get("filename") or "").name
@@ -290,6 +302,29 @@ def is_spotify_url(url):
     except ValueError:
         return False
     return host in {"open.spotify.com", "play.spotify.com", "spotify.link"}
+
+
+def is_twitch_url(url):
+    """Zwraca True, jeśli URL należy do Twitcha (VOD, klip, transmisja live lub kolekcja)."""
+    try:
+        host = urlparse((url or "").strip()).netloc.lower()
+    except ValueError:
+        return False
+    return host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}
+
+
+def _format_download_error(url, err):
+    """Zwraca czytelny komunikat błędu dla yt_dlp.utils.DownloadError."""
+    msg = str(err)
+    low = msg.lower()
+    if is_twitch_url(url) and any(
+        token in low for token in ("subscriber-only", "sub-only", "only available to subscribers")
+    ):
+        return (
+            "Ten materiał na Twitchu jest dostępny tylko dla subskrybentów (sub-only) "
+            "i nie można go pobrać bez autoryzacji."
+        )
+    return msg
 
 
 def get_spotify_resource_type(url):
@@ -418,7 +453,33 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def download_spotify_track_fallback(url, out_root, ffmpeg_path=None):
+def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, **extra):
+    """Buduje opcje yt_dlp.YoutubeDL dla wybranego formatu ('mp3' lub 'mp4')."""
+    opts = {
+        "outtmpl": outtmpl,
+        "quiet": True,
+        "no_warnings": False,
+        "logger": _YdlLogger(),
+        "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [postprocessor_hook],
+    }
+    if media_format == "mp4":
+        opts["format"] = "bestvideo+bestaudio/best"
+        opts["merge_output_format"] = "mp4"
+    else:
+        opts["format"] = "bestaudio/best"
+        opts["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "0",
+        }]
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = ffmpeg_path
+    opts.update(extra)
+    return opts
+
+
+def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3"):
     """Pobiera pojedynczy utwór Spotify przez wyszukanie na YouTube (bez spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
     artist, title, resolved_url = fetch_spotify_track_metadata(url)
@@ -435,46 +496,33 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None):
     print(f"Wykryto utwór Spotify: {query}", flush=True)
 
     out_tmpl = str(out_root / f"{safe_name(query)}.%(ext)s")
-    opts = {
-        "format": "bestaudio/best",
-        "outtmpl": out_tmpl,
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": "0",
-        }],
-        "quiet": True,
-        "no_warnings": False,
-        "logger": _YdlLogger(),
-        "noplaylist": True,
-        "progress_hooks": [progress_hook],
-        "postprocessor_hooks": [postprocessor_hook],
-    }
-    if ffmpeg_path:
-        opts["ffmpeg_location"] = ffmpeg_path
+    opts = _build_ydl_opts(out_tmpl, media_format=media_format, ffmpeg_path=ffmpeg_path, noplaylist=True)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
     except yt_dlp.utils.DownloadError as e:
         die(f"Nie udało się pobrać utworu '{query}' z YouTube: {e}")
-    print(f"Gotowe: zapisano utwór ze Spotify jako MP3 w {out_root}", flush=True)
+    label = "MP4" if media_format == "mp4" else "MP3"
+    print(f"Gotowe: zapisano utwór ze Spotify jako {label} w {out_root}", flush=True)
 
 
-def handle_spotify(url, out_root, ffmpeg_path=None):
+def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3"):
     """Hybrydowa obsługa linków Spotify: spotdl (jeśli dostępny) lub fallback ytsearch1."""
     spotdl_cmd = find_spotdl_command()
-    if spotdl_cmd:
+    if spotdl_cmd and media_format != "mp4":
         download_spotify_with_spotdl(url, out_root, spotdl_cmd)
         return
+    if spotdl_cmd and media_format == "mp4":
+        print("UWAGA: spotdl obsługuje tylko audio; dla MP4 używam wyszukiwania wideo na YouTube.", flush=True)
 
     resource_type = get_spotify_resource_type(url)
     if resource_type in {"playlist", "album", "artist"}:
         die(
-            f"Pobieranie zasobu Spotify typu '{resource_type}' wymaga narzędzia spotdl.\n"
+            f"Pobieranie zasobu Spotify typu '{resource_type}' wymaga narzędzia spotdl (tylko tryb MP3).\n"
             "Zainstaluj je poleceniem: pip install spotdl"
         )
 
-    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path)
+    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format)
 
 
 def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
@@ -497,7 +545,315 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
         ydl.download([url])
 
 
-def handle_single_video(url, info, out_root, ffmpeg_path=None):
+def _unique_output_path(out_root, stem, ext):
+    """Zwraca unikalną ścieżkę pliku w out_root, nie nadpisując istniejących nagrań."""
+    candidate = out_root / f"{stem}.{ext}"
+    if not candidate.exists():
+        return candidate
+    idx = 1
+    while True:
+        candidate = out_root / f"{stem} ({idx}).{ext}"
+        if not candidate.exists():
+            return candidate
+        idx += 1
+
+
+def parse_m3u8_segments(playlist_text, base_url):
+    """Parsuje playlistę HLS (.m3u8) i zwraca (init_url, [(seg_url, is_ad), ...])."""
+    init_url = None
+    segments = []
+    in_ad = False
+    ad_remaining = None
+    next_is_ad = False
+    current_dur = 0.0
+
+    for raw_line in (playlist_text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#EXT-X-MAP:"):
+            m = re.search(r'URI="([^"]+)"', line)
+            if m and init_url is None:
+                init_url = urllib.parse.urljoin(base_url, m.group(1))
+            continue
+        if line.startswith("#EXT-X-DATERANGE:"):
+            low = line.lower()
+            if "twitch-stitched-ad" in low or "stitched-ad" in low:
+                in_ad = True
+                dur_m = re.search(r"DURATION=([0-9.]+)", line, re.IGNORECASE)
+                ad_remaining = float(dur_m.group(1)) if dur_m else None
+            elif "twitch-live" in low:
+                in_ad = False
+                ad_remaining = None
+            continue
+        if line.startswith("#EXT-X-DISCONTINUITY"):
+            if in_ad and ad_remaining is None:
+                in_ad = False
+            continue
+        if line.startswith("#EXTINF:"):
+            body = line[len("#EXTINF:"):]
+            dur_str, _, title_part = body.partition(",")
+            try:
+                current_dur = float(dur_str)
+            except ValueError:
+                current_dur = 0.0
+            title_low = title_part.strip().lower()
+            if "stitched-ad" in title_low:
+                next_is_ad = True
+            elif title_low == "live":
+                in_ad = False
+                ad_remaining = None
+                next_is_ad = False
+            else:
+                next_is_ad = in_ad
+                if in_ad and ad_remaining is not None:
+                    ad_remaining -= current_dur
+                    if ad_remaining <= 0.01:
+                        in_ad = False
+                        ad_remaining = None
+            continue
+        if line.startswith("#"):
+            continue
+
+        seg_url = urllib.parse.urljoin(base_url, line)
+        segments.append((seg_url, next_is_ad))
+        next_is_ad = False
+
+    return init_url, segments
+
+
+def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp3"):
+    """Nagrywa transmisję Twitch LIVE, pomijając segmenty reklamowe twitch-stitched-ad."""
+    cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", "pipe:0"]
+    if media_format == "mp4":
+        cmd += ["-c", "copy", "-movflags", "+faststart", str(out_path)]
+    else:
+        cmd += ["-vn", "-c:a", "libmp3lame", "-q:a", "0", str(out_path)]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        **_no_window_kwargs(),
+    )
+
+    headers = {"User-Agent": "Mozilla/5.0"}
+    seen = deque(maxlen=600)
+    init_sent = False
+    total_bytes = 0
+    last_print = 0.0
+    last_bytes = 0
+    ad_notified = False
+    cancelled = False
+
+    try:
+        while proc.poll() is None:
+            if _is_cancelled():
+                cancelled = True
+                break
+            try:
+                req = urllib.request.Request(stream_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    playlist_text = resp.read().decode("utf-8", errors="replace")
+            except (urllib.error.URLError, OSError):
+                time.sleep(1.0)
+                continue
+
+            init_url, segments = parse_m3u8_segments(playlist_text, stream_url)
+            if init_url and not init_sent:
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(init_url, headers=headers), timeout=10) as r:
+                        data = r.read()
+                    if proc.stdin and data:
+                        proc.stdin.write(data)
+                        proc.stdin.flush()
+                        total_bytes += len(data)
+                    init_sent = True
+                except (urllib.error.URLError, OSError):
+                    pass
+
+            for seg_url, is_ad in segments:
+                if _is_cancelled():
+                    cancelled = True
+                    break
+                if seg_url in seen:
+                    continue
+                seen.append(seg_url)
+
+                if is_ad:
+                    if not ad_notified:
+                        print("UWAGA: Pomijam blok reklamowy Twitcha…", flush=True)
+                        ad_notified = True
+                    continue
+
+                if ad_notified:
+                    print("Wznowiono nagrywanie po reklamie.", flush=True)
+                    ad_notified = False
+
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(seg_url, headers=headers), timeout=10) as r:
+                        data = r.read()
+                    if proc.stdin and data:
+                        proc.stdin.write(data)
+                        proc.stdin.flush()
+                        total_bytes += len(data)
+                except (urllib.error.URLError, OSError, BrokenPipeError):
+                    continue
+
+                now = time.time()
+                if now - last_print >= 1.0:
+                    dt = max(0.1, now - last_print) if last_print else 1.0
+                    speed_mb = max(0, total_bytes - last_bytes) / dt / 1024 / 1024
+                    last_print = now
+                    last_bytes = total_bytes
+                    downloaded_mb = total_bytes / 1024 / 1024
+                    print(
+                        f"[download] LIVE  {downloaded_mb:.2f}MiB at {speed_mb:.2f}MiB/s  {out_path.name}",
+                        flush=True,
+                    )
+
+            if not cancelled:
+                time.sleep(1.0)
+    finally:
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+    if out_path.exists() and out_path.stat().st_size > 0:
+        print(f"Gotowe: nagranie LIVE (bez reklam) zapisano w {out_path}", flush=True)
+
+    if cancelled:
+        raise DownloadCancelled("Zatrzymano nagrywanie transmisji na żywo.")
+    if proc.returncode not in (0, None):
+        err_msg = ""
+        if proc.stderr:
+            err_msg = proc.stderr.read().decode("utf-8", errors="replace").strip()
+        die(f"ffmpeg zakończył nagrywanie LIVE z kodem błędu {proc.returncode}: {err_msg}")
+    return True
+
+
+def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", source_url=""):
+    """Nagrywa transmisję LIVE bezpośrednio przez ffmpeg; Stop wysyła 'q' aby czysto zamknąć plik."""
+    stream_url = info.get("url")
+    if not stream_url:
+        formats = [f for f in (info.get("formats") or []) if f.get("url")]
+        if formats:
+            stream_url = formats[-1]["url"]
+    if not stream_url:
+        return False
+
+    ext = "mp4" if media_format == "mp4" else "mp3"
+    title = safe_name(info.get("title") or info.get("uploader") or "live_stream")
+    out_path = _unique_output_path(out_root, title, ext)
+    ffmpeg_bin = ffmpeg_path or "ffmpeg"
+
+    target_url = source_url or info.get("webpage_url") or ""
+    if is_twitch_url(target_url):
+        return record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format=media_format)
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-progress",
+        "pipe:1",
+        "-i",
+        stream_url,
+    ]
+    if media_format == "mp4":
+        cmd += ["-c", "copy", "-movflags", "+faststart", str(out_path)]
+    else:
+        cmd += ["-vn", "-c:a", "libmp3lame", "-q:a", "0", str(out_path)]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        **_no_window_kwargs(),
+    )
+
+    state = {"total_size": 0, "last_print": 0.0, "last_bytes": 0}
+
+    def _read_progress():
+        if not proc.stdout:
+            return
+        for raw_line in iter(proc.stdout.readline, ""):
+            line = raw_line.strip()
+            if line.startswith("total_size="):
+                try:
+                    state["total_size"] = int(line.split("=", 1)[1])
+                except ValueError:
+                    pass
+            elif line.startswith("progress="):
+                now = time.time()
+                if now - state["last_print"] >= 1.0:
+                    total_bytes = state["total_size"]
+                    dt = max(0.1, now - state["last_print"]) if state["last_print"] else 1.0
+                    speed_mb = max(0, total_bytes - state["last_bytes"]) / dt / 1024 / 1024
+                    state["last_print"] = now
+                    state["last_bytes"] = total_bytes
+                    downloaded_mb = total_bytes / 1024 / 1024
+                    print(
+                        f"[download] LIVE  {downloaded_mb:.2f}MiB at {speed_mb:.2f}MiB/s  {out_path.name}",
+                        flush=True,
+                    )
+
+    reader = threading.Thread(target=_read_progress, daemon=True)
+    reader.start()
+
+    cancelled = False
+    while proc.poll() is None:
+        if _is_cancelled():
+            cancelled = True
+            try:
+                if proc.stdin:
+                    proc.stdin.write("q\n")
+                    proc.stdin.flush()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            break
+        time.sleep(0.2)
+
+    reader.join(timeout=2)
+
+    if out_path.exists() and out_path.stat().st_size > 0:
+        print(f"Gotowe: nagranie LIVE zapisano w {out_path}", flush=True)
+
+    if cancelled:
+        raise DownloadCancelled("Zatrzymano nagrywanie transmisji na żywo.")
+
+    if proc.returncode not in (0, None):
+        die(f"ffmpeg zakończył nagrywanie LIVE z kodem błędu {proc.returncode}.")
+    return True
+
+
+def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3"):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
@@ -505,29 +861,19 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None):
     if chapters:
         movie_dir = out_root / safe_name(title)
         movie_dir.mkdir(parents=True, exist_ok=True)
-        opts = {
-            "format": "bestaudio/best",
-            "outtmpl": str(movie_dir / "%(title)s.%(ext)s"),
-            "postprocessors": [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "0",
-            }],
-            "split_chapters": True,
-            "quiet": True,
-            "no_warnings": False,
-            "logger": _YdlLogger(),
-            "noplaylist": True,
-            "progress_hooks": [progress_hook],
-        }
-        if ffmpeg_path:
-            opts["ffmpeg_location"] = ffmpeg_path
+        opts = _build_ydl_opts(
+            str(movie_dir / "%(title)s.%(ext)s"),
+            media_format=media_format,
+            ffmpeg_path=ffmpeg_path,
+            split_chapters=True,
+            noplaylist=True,
+        )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         print(f"Gotowe: rozdziały zapisano do {movie_dir}")
         return
 
-    segments = parse_description_timestamps(description)
+    segments = parse_description_timestamps(description) if media_format == "mp3" else []
     if len(segments) >= 2:
         movie_dir = out_root / safe_name(title)
         movie_dir.mkdir(parents=True, exist_ok=True)
@@ -552,28 +898,19 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None):
                 pass
         print(f"Gotowe: utwory z opisów zapisano do {movie_dir}")
     else:
-        opts = {
-            "format": "bestaudio/best",
-            "outtmpl": str(out_root / "%(title)s.%(ext)s"),
-            "postprocessors": [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "0",
-            }],
-            "quiet": True,
-            "no_warnings": False,
-            "logger": _YdlLogger(),
-            "noplaylist": True,
-            "progress_hooks": [progress_hook],
-        }
-        if ffmpeg_path:
-            opts["ffmpeg_location"] = ffmpeg_path
+        opts = _build_ydl_opts(
+            str(out_root / "%(title)s.%(ext)s"),
+            media_format=media_format,
+            ffmpeg_path=ffmpeg_path,
+            noplaylist=True,
+        )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
-        print(f"Gotowe: pojedynczy plik MP3 zapisano w {out_root}")
+        label = "MP4" if media_format == "mp4" else "MP3"
+        print(f"Gotowe: pojedynczy plik {label} zapisano w {out_root}")
 
 
-def handle_playlist(url, info, out_root, ffmpeg_path=None):
+def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3"):
     global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
@@ -585,35 +922,25 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None):
     playlist_dir = out_root / safe_name(playlist_title)
     playlist_dir.mkdir(parents=True, exist_ok=True)
 
-    opts = {
-        "format": "bestaudio/best",
-        "outtmpl": str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": "0",
-        }],
-        "noplaylist": False,
-        "ignoreerrors": True,
-        "quiet": True,
-        "no_warnings": False,
-        "logger": _YdlLogger(),
-        "progress_hooks": [progress_hook],
-        "postprocessor_hooks": [postprocessor_hook],
-    }
-    if ffmpeg_path:
-        opts["ffmpeg_location"] = ffmpeg_path
+    opts = _build_ydl_opts(
+        str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
+        media_format=media_format,
+        ffmpeg_path=ffmpeg_path,
+        noplaylist=False,
+        ignoreerrors=True,
+    )
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", cancel_event=None):
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None):
     """Główna logika pobierania — używana zarówno przez CLI, jak i wbudowana w GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
     _current_playlist_total = None
     _last_item_reported = None
+    media_format = "mp4" if str(media_format).lower() == "mp4" else "mp3"
     try:
         _check_cancelled()
         ffmpeg_path = ensure_ffmpeg()
@@ -629,7 +956,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", cancel_event=No
             die(f"Nie można utworzyć katalogu {out_root}: {e}")
 
         if is_spotify_url(url):
-            handle_spotify(url, out_root, ffmpeg_path)
+            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format)
             return
 
         noplaylist = playlist_mode == "single"
@@ -655,18 +982,33 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", cancel_event=No
         except DownloadCancelled:
             raise
         except yt_dlp.utils.DownloadError as e:
-            die(f"Nie można pobrać informacji z YouTube: {e}")
+            die(f"Nie można pobrać informacji ze źródła: {_format_download_error(url, e)}")
         except Exception as e:  # noqa: BLE001
             die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
 
         _check_cancelled()
         if not info:
-            die("Nie udało się pobrać metadanych (niedostępny film lub nieprawidłowy URL).")
+            die("Nie udało się pobrać metadanych (niedostępny materiał lub nieprawidłowy URL).")
 
-        if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-            handle_playlist(url, info, out_root, ffmpeg_path)
-        else:
-            handle_single_video(url, info, out_root, ffmpeg_path)
+        is_live = bool(info.get("is_live") or info.get("live_status") == "is_live")
+        if is_live:
+            print(
+                "UWAGA: Wykryto transmisję na żywo (LIVE). "
+                "Nagrywanie będzie trwało do momentu kliknięcia Stop / przerwania.",
+                flush=True,
+            )
+
+        try:
+            if is_live and record_live_stream(
+                info, out_root, ffmpeg_path, media_format=media_format, source_url=url
+            ):
+                return
+            if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format)
+            else:
+                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format)
+        except yt_dlp.utils.DownloadError as e:
+            die(f"Błąd pobierania: {_format_download_error(url, e)}")
     finally:
         _active_cancel_event = None
         _current_playlist_total = None
@@ -675,13 +1017,19 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", cancel_event=No
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Pobiera audio z YouTube jako MP3 (VBR q=0) przez yt-dlp + ffmpeg."
+        description="Pobiera audio (MP3) lub wideo (MP4) z YouTube i Spotify przez yt-dlp + ffmpeg."
     )
-    parser.add_argument("url", nargs="?", help="URL YouTube (film lub playlista)")
+    parser.add_argument("url", nargs="?", help="URL YouTube lub Spotify")
     parser.add_argument(
         "--out",
         default=str(DEFAULT_OUT),
         help="Katalog docelowy (domyślnie C:\\AI\\mp3)",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["mp3", "mp4"],
+        default="mp3",
+        help="Format wyjściowy: mp3 (audio VBR q=0) lub mp4 (wideo)",
     )
     playlist_group = parser.add_mutually_exclusive_group()
     playlist_group.add_argument(
@@ -699,7 +1047,7 @@ def main():
     url = args.url or input("Wklej URL YouTube lub Spotify: ").strip()
     playlist_mode = "single" if args.no_playlist else ("playlist" if args.playlist else "auto")
     try:
-        run_download(url, out_dir=args.out, playlist_mode=playlist_mode)
+        run_download(url, out_dir=args.out, playlist_mode=playlist_mode, media_format=args.format)
     except DownloadCancelled:
         die("Anulowano przez użytkownika.", code=130)
 
