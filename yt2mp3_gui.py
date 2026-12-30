@@ -59,6 +59,191 @@ PALETTE = {
     "error": "#f87171",
 }
 
+LIGHT_PALETTE = {
+    "bg": "#f1f5f9",
+    "card": "#ffffff",
+    "border": "#cbd5e1",
+    "input_bg": "#f8fafc",
+    "fg": "#0f172a",
+    "muted": "#64748b",
+    "accent": "#dc2626",
+    "accent_hover": "#ef4444",
+    "accent_disabled": "#94a3b8",
+    "secondary": "#e2e8f0",
+    "secondary_hover": "#cbd5e1",
+    "info": "#0284c7",
+    "success": "#15803d",
+    "warning": "#b45309",
+    "error": "#b91c1c",
+}
+
+# ── Tłumaczenia GUI (en / es / pl) ──
+TRANSLATIONS = {
+    "en": {
+        "app_title": "YT2MP3 — Download audio/video from any service (yt-dlp)",
+        "app_subtitle": "Download audio (MP3) or video (MP4) from any service supported by yt-dlp",
+        "badge_ready": "Ready",
+        "url_label": "Source (YouTube / Spotify / Twitch / Kick / any yt-dlp service)",
+        "url_paste": "Paste",
+        "url_clear": "Clear",
+        "mode_label": "Link mode:",
+        "mode_auto": "Auto (playlists whole, Mix as 1 track)",
+        "mode_single": "1 track only (--no-playlist)",
+        "mode_playlist": "Full playlist / Mix (--playlist)",
+        "format_label": "Format:",
+        "fmt_mp3": "Audio (MP3)",
+        "fmt_mp4": "Video (MP4)",
+        "opt_cover": "Embed cover (ID3)",
+        "opt_norm": "Normalize loudness (loudnorm)",
+        "folder_label": "Destination folder",
+        "folder_browse": "Browse…",
+        "folder_open": "Open folder",
+        "btn_download": "Download {fmt}",
+        "btn_stop": "Stop",
+        "btn_clear_logs": "Clear logs",
+        "theme_dark": "☀️ Light",
+        "theme_light": "🌙 Dark",
+        "status_placeholder": "Paste a link and click “Download”.",
+        "status_analyzing": "Analyzing URL…",
+        "status_downloading": "Downloading…",
+        "log_header": "Event log",
+        "log_success_download": "Download completed successfully.",
+        "log_error_download": "Download failed (code {rc}). See event log above.",
+        "dialog_warning_url": "Paste a YouTube, Spotify, Twitch, Kick or any yt-dlp URL.",
+        "dialog_warning_folder": "Choose a destination folder.",
+        "dialog_error_title": "Error",
+        "dialog_error_cli": "Download failed with error (code {rc}). See the event log.",
+        "dialog_success_title": "Success",
+        "dialog_success_msg": "Download completed successfully.",
+        "dialog_exit": "Download in progress. Quit anyway?",
+        "msg_start": ">>> Start: {url}",
+        "msg_folder": ">>> Folder: {out} | Mode: {mode} | Format: {fmt} | Cover: {cover} | Normalize: {norm}",
+        "status_item": "File {idx} of {total}",
+        "status_live": "LIVE • {downloaded} • {speed} • {file}",
+        "badge_live": "LIVE",
+        "badge_stopped": "Stopped",
+        "msg_stopped": "Download stopped by user.",
+        "meta_artist": "Artist",
+        "meta_album": "Album",
+        "meta_genre": "Genre",
+        "meta_year": "Year",
+        "meta_comment": "Comment",
+    },
+    "es": {
+        "app_title": "YT2MP3 — Descargar audio/video de cualquier servicio (yt-dlp)",
+        "app_subtitle": "Descargar audio (MP3) o video (MP4) de cualquier servicio compatible con yt-dlp",
+        "badge_ready": "Listo",
+        "url_label": "Origen (YouTube / Spotify / Twitch / Kick / cualquier servicio yt-dlp)",
+        "url_paste": "Pegar",
+        "url_clear": "Limpiar",
+        "mode_label": "Modo de enlace:",
+        "mode_auto": "Auto (listas completas, Mix como 1 pista)",
+        "mode_single": "Solo 1 pista (--no-playlist)",
+        "mode_playlist": "Lista completa / Mix (--playlist)",
+        "format_label": "Formato:",
+        "fmt_mp3": "Audio (MP3)",
+        "fmt_mp4": "Video (MP4)",
+        "opt_cover": "Insertar portada (ID3)",
+        "opt_norm": "Normalizar volumen (loudnorm)",
+        "folder_label": "Carpeta de destino",
+        "folder_browse": "Examinar…",
+        "folder_open": "Abrir carpeta",
+        "btn_download": "Descargar {fmt}",
+        "btn_stop": "Detener",
+        "btn_clear_logs": "Limpiar registros",
+        "theme_dark": "☀️ Claro",
+        "theme_light": "🌙 Oscuro",
+        "status_placeholder": "Pegue un enlace y haga clic en “Descargar”.",
+        "status_analyzing": "Analizando URL…",
+        "status_downloading": "Descargando…",
+        "log_header": "Registro de eventos",
+        "log_success_download": "Descarga completada correctamente.",
+        "log_error_download": "Descarga fallida (código {rc}). Vea el registro de eventos de arriba.",
+        "dialog_warning_url": "Pegue una URL de YouTube, Spotify, Twitch, Kick o cualquier servicio yt-dlp.",
+        "dialog_warning_folder": "Elija una carpeta de destino.",
+        "dialog_error_title": "Error",
+        "dialog_error_cli": "Descarga falló con error (código {rc}). Vea el registro de eventos.",
+        "dialog_success_title": "Éxito",
+        "dialog_success_msg": "Descarga completada correctamente.",
+        "dialog_exit": "Descarga en curso. ¿Salir de todas formas?",
+        "msg_start": ">>> Inicio: {url}",
+        "msg_folder": ">>> Carpeta: {out} | Modo: {mode} | Formato: {fmt} | Portada: {cover} | Normalizar: {norm}",
+        "status_item": "Archivo {idx} de {total}",
+        "status_live": "EN VIVO • {downloaded} • {speed} • {file}",
+        "badge_live": "EN VIVO",
+        "badge_stopped": "Detenido",
+        "msg_stopped": "Descarga detenida por el usuario.",
+        "meta_artist": "Artista",
+        "meta_album": "Álbum",
+        "meta_genre": "Género",
+        "meta_year": "Año",
+        "meta_comment": "Comentario",
+    },
+    "pl": {
+        "app_title": "YT2MP3 — Pobieranie audio/wideo z dowolnego serwisu (yt-dlp)",
+        "app_subtitle": "Pobieranie audio (MP3) lub wideo (MP4) z dowolnego serwisu obsługiwanego przez yt-dlp",
+        "badge_ready": "Gotowy",
+        "url_label": "Źródło (YouTube / Spotify / Twitch / Kick / dowolny serwis yt-dlp)",
+        "url_paste": "Wklej",
+        "url_clear": "Wyczyść",
+        "mode_label": "Tryb linku:",
+        "mode_auto": "Auto (playlisty całe, Mix jako 1 utwór)",
+        "mode_single": "Tylko 1 utwór (--no-playlist)",
+        "mode_playlist": "Cała lista / Mix (--playlist)",
+        "format_label": "Format:",
+        "fmt_mp3": "Audio (MP3)",
+        "fmt_mp4": "Wideo (MP4)",
+        "opt_cover": "Osadź okładkę (ID3)",
+        "opt_norm": "Normalizuj głośność (loudnorm)",
+        "folder_label": "Folder docelowy",
+        "folder_browse": "Przeglądaj…",
+        "folder_open": "Otwórz folder",
+        "btn_download": "Pobierz {fmt}",
+        "btn_stop": "Stop",
+        "btn_clear_logs": "Wyczyść logi",
+        "theme_dark": "☀️ Jasny",
+        "theme_light": "🌙 Ciemny",
+        "status_placeholder": "Wklej link i kliknij „Pobierz”.",
+        "status_analyzing": "Analizowanie adresu URL…",
+        "status_downloading": "Pobieranie…",
+        "log_header": "Dziennik zdarzeń",
+        "log_success_download": "Pobieranie zakończone pomyślnie.",
+        "log_error_download": "Pobieranie zakończone błędem (kod {rc}). Zobacz dziennik powyżej.",
+        "dialog_warning_url": "Wklej URL YouTube, Spotify, Twitch, Kick lub dowolny serwis yt-dlp.",
+        "dialog_warning_folder": "Wybierz folder docelowy.",
+        "dialog_error_title": "Błąd",
+        "dialog_error_cli": "Pobieranie zakończone błędem (kod {rc}). Zobacz dziennik zdarzeń.",
+        "dialog_success_title": "Sukces",
+        "dialog_success_msg": "Pobieranie zakończone pomyślnie.",
+        "dialog_exit": "Pobieranie trwa. Zakończyć mimo to?",
+        "msg_start": ">>> Start: {url}",
+        "msg_folder": ">>> Folder: {out} | Tryb: {mode} | Format: {fmt} | Okładka: {cover} | Normalizacja: {norm}",
+        "status_item": "Plik {idx} z {total}",
+        "status_live": "NA ŻYWO • {downloaded} • {speed} • {file}",
+        "badge_live": "NA ŻYWO",
+        "badge_stopped": "Zatrzymano",
+        "msg_stopped": "Pobieranie zatrzymane przez użytkownika.",
+        "meta_artist": "Artysta",
+        "meta_album": "Album",
+        "meta_genre": "Gatunek",
+        "meta_year": "Rok",
+        "meta_comment": "Komentarz",
+    },
+}
+
+SUPPORTED_LANGS = {"en": "🇺🇸 English", "es": "🇪🇸 Español", "pl": "🇵🇱 Polski"}
+
+
+def t(key, lang="en", **kwargs):
+    """Zwraca przetłumaczony string dla klucza i języka, z opcjonalnym formatowaniem."""
+    text = TRANSLATIONS.get(lang, TRANSLATIONS["en"]).get(key, TRANSLATIONS["en"].get(key, key))
+    if kwargs:
+        try:
+            return text.format(**kwargs)
+        except (KeyError, IndexError):
+            return text
+    return text
+
 
 def parse_progress_line(line):
     """Wyciąga dane postępu z linii stdout yt2mp3.py lub zwraca None."""
@@ -102,7 +287,7 @@ def parse_live_progress_line(line):
     }
 
 
-def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3"):
+def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3", embed_thumbnail=True, normalize=False):
     """Buduje listę argumentów CLI dla yt2mp3.py na podstawie wybranego trybu i formatu."""
     cmd = [python_exe or sys.executable, str(cli_script), url, "--out", out]
     if playlist_mode == "single":
@@ -111,6 +296,10 @@ def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=Non
         cmd.append("--playlist")
     if media_format == "mp4":
         cmd.extend(["--format", "mp4"])
+    if not embed_thumbnail:
+        cmd.append("--no-thumbnail")
+    if normalize:
+        cmd.append("--normalize")
     return cmd
 
 
@@ -179,7 +368,8 @@ class Yt2Mp3Gui:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("YT2MP3 — YouTube, Spotify & Twitch")
+        self.lang = self.config.get("lang", "en") if hasattr(self, "config") else "en"
+        self.root.title(t("app_title", self.lang))
         self.root.geometry("820x640")
         self.root.minsize(680, 520)
         self.root.configure(bg=PALETTE["bg"])
@@ -189,12 +379,21 @@ class Yt2Mp3Gui:
         self.current_item = None
         self.total_items = None
         self.config = load_config(CONFIG_FILE)
+        self.lang = self.config.get("lang", "en")
+        self.root.title(t("app_title", self.lang))
 
         self._setup_styles()
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _setup_styles(self):
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+
+        self._apply_styles()
+
+    def _apply_styles(self):
         style = ttk.Style(self.root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
@@ -238,6 +437,18 @@ class Yt2Mp3Gui:
             "Modern.TRadiobutton",
             background=[("active", PALETTE["card"])],
             indicatorcolor=[("selected", PALETTE["accent"])],
+        )
+
+        style.configure(
+            "Modern.TCheckbutton",
+            background=PALETTE["card"],
+            foreground=PALETTE["fg"],
+            font=small_font,
+        )
+        style.map(
+            "Modern.TCheckbutton",
+            background=[("active", PALETTE["card"])],
+            foreground=[("disabled", PALETTE["muted"])],
         )
 
         style.configure(
@@ -294,6 +505,70 @@ class Yt2Mp3Gui:
             thickness=10,
         )
 
+    def apply_theme(self, theme):
+        global PALETTE
+        if theme == "light":
+            PALETTE.clear()
+            PALETTE.update(LIGHT_PALETTE)
+        else:
+            PALETTE.clear()
+            # Przywróć ciemną paletę (z definicji modułu — odczytaj z LIGHT_PALETTE jest niemożliwe,
+            # więc zdefiniuj na sztywno)
+            PALETTE.update(
+                {
+                    "bg": "#0f172a",
+                    "card": "#1e293b",
+                    "border": "#334155",
+                    "input_bg": "#0b1220",
+                    "fg": "#f8fafc",
+                    "muted": "#94a3b8",
+                    "accent": "#e11d48",
+                    "accent_hover": "#f43f5e",
+                    "accent_disabled": "#475569",
+                    "secondary": "#334155",
+                    "secondary_hover": "#475569",
+                    "info": "#38bdf8",
+                    "success": "#4ade80",
+                    "warning": "#fbbf24",
+                    "error": "#f87171",
+                }
+            )
+        self._apply_styles()
+        self.root.configure(bg=PALETTE["bg"])
+        self.log.configure(bg=PALETTE["input_bg"], fg=PALETTE["fg"], insertbackground=PALETTE["info"])
+        self.theme_btn.configure(
+            text="☀️ Jasny" if theme == "dark" else "🌙 Ciemny"
+        )
+        # Odśwież tagi kolorów logów
+        self.log.tag_config("normal", foreground=PALETTE["fg"])
+        self.log.tag_config("info", foreground=PALETTE["info"])
+        self.log.tag_config("success", foreground=PALETTE["success"])
+        self.log.tag_config("warning", foreground=PALETTE["warning"])
+        self.log.tag_config("error", foreground=PALETTE["error"])
+
+    def _toggle_theme(self):
+        new_theme = "light" if self.theme_var.get() == "dark" else "dark"
+        self.theme_var.set(new_theme)
+        self.apply_theme(new_theme)
+        self.config["theme"] = new_theme
+        save_config(CONFIG_FILE, self.config)
+
+    def _toggle_lang(self):
+        langs = list(SUPPORTED_LANGS.keys())
+        current = self.lang
+        next_idx = (langs.index(current) + 1) % len(langs)
+        self.lang = langs[next_idx]
+        self.theme_btn.configure(text=t("theme_dark", self.lang) if self.theme_var.get() == "dark" else t("theme_light", self.lang))
+        self.lang_btn.configure(text=SUPPORTED_LANGS[self.lang])
+        self.root.title(t("app_title", self.lang))
+        self.config["lang"] = self.lang
+        save_config(CONFIG_FILE, self.config)
+        self._rebuild_ui()
+
+    def _rebuild_ui(self):
+        self.container.destroy()
+        self._build_ui()
+
     def _make_card(self, parent):
         outer = tk.Frame(parent, bg=PALETTE["border"], padx=1, pady=1)
         inner = ttk.Frame(outer, style="Card.TFrame", padding=(14, 12))
@@ -301,8 +576,11 @@ class Yt2Mp3Gui:
         return outer, inner
 
     def _build_ui(self):
+        if hasattr(self, "container") and self.container is not None:
+            self.container.destroy()
         container = ttk.Frame(self.root, style="App.TFrame", padding=(18, 16))
         container.pack(fill="both", expand=True)
+        self.container = container
 
         # Nagłówek
         header = ttk.Frame(container, style="App.TFrame")
@@ -312,19 +590,19 @@ class Yt2Mp3Gui:
         ttk.Label(header_left, text="YT2MP3", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             header_left,
-            text="Pobieranie audio (MP3) lub wideo (MP4) z YouTube, Spotify i Twitch",
+            text=t("app_subtitle", self.lang),
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(2, 0))
 
-        self.badge_var = tk.StringVar(value="Gotowy")
+        self.badge_var = tk.StringVar(value=t("badge_ready", self.lang))
         self.badge_label = ttk.Label(header, textvariable=self.badge_var, style="Badge.TLabel")
         self.badge_label.pack(side="right", anchor="n")
 
-        # Karta 1: Źródło YouTube i tryb playlisty
+        # Karta 1: Źródło i tryb
         url_card, url_inner = self._make_card(container)
         url_card.pack(fill="x", pady=(0, 10))
 
-        ttk.Label(url_inner, text="Źródło (YouTube / Spotify / Twitch)", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(url_inner, text=t("url_label", self.lang), style="CardTitle.TLabel").pack(anchor="w")
         url_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         url_row.pack(fill="x", pady=(8, 8))
 
@@ -332,25 +610,25 @@ class Yt2Mp3Gui:
         self.url_entry = ttk.Entry(url_row, textvariable=self.url_var, style="Modern.TEntry")
         self.url_entry.pack(side="left", fill="x", expand=True)
         self.url_entry.bind("<Return>", lambda _e: self._start_download())
-        ttk.Button(url_row, text="Wklej", style="Secondary.TButton", command=self._paste).pack(
+        ttk.Button(url_row, text=t("url_paste", self.lang), style="Secondary.TButton", command=self._paste).pack(
             side="left", padx=(8, 0)
         )
-        ttk.Button(url_row, text="Wyczyść", style="Secondary.TButton", command=lambda: self.url_var.set("")).pack(
+        ttk.Button(url_row, text=t("url_clear", self.lang), style="Secondary.TButton", command=lambda: self.url_var.set("")).pack(
             side="left", padx=(6, 0)
         )
 
         mode_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         mode_row.pack(fill="x")
-        ttk.Label(mode_row, text="Tryb linku:", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+        ttk.Label(mode_row, text=t("mode_label", self.lang), style="Muted.TLabel").pack(side="left", padx=(0, 10))
         self.playlist_mode_var = tk.StringVar(value=self.config.get("playlist_mode", "auto"))
-        for value, label in (
-            ("auto", "Auto (playlisty całe, Mix jako 1 utwór)"),
-            ("single", "Tylko 1 utwór (--no-playlist)"),
-            ("playlist", "Cała lista / Mix (--playlist)"),
+        for value, key in (
+            ("auto", "mode_auto"),
+            ("single", "mode_single"),
+            ("playlist", "mode_playlist"),
         ):
             ttk.Radiobutton(
                 mode_row,
-                text=label,
+                text=t(key, self.lang),
                 value=value,
                 variable=self.playlist_mode_var,
                 style="Modern.TRadiobutton",
@@ -358,26 +636,63 @@ class Yt2Mp3Gui:
 
         format_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         format_row.pack(fill="x", pady=(6, 0))
-        ttk.Label(format_row, text="Format:", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+        ttk.Label(format_row, text=t("format_label", self.lang), style="Muted.TLabel").pack(side="left", padx=(0, 10))
         self.format_var = tk.StringVar(value=self.config.get("media_format", "mp3"))
-        for value, label in (
-            ("mp3", "Audio (MP3)"),
-            ("mp4", "Wideo (MP4)"),
+        for value, key in (
+            ("mp3", "fmt_mp3"),
+            ("mp4", "fmt_mp4"),
         ):
             ttk.Radiobutton(
                 format_row,
-                text=label,
+                text=t(key, self.lang),
                 value=value,
                 variable=self.format_var,
                 command=self._update_download_button_label,
                 style="Modern.TRadiobutton",
             ).pack(side="left", padx=(0, 12))
 
+        # Opcje dodatkowe (tylko MP3)
+        options_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        options_row.pack(fill="x", pady=(6, 0))
+        self.embed_thumbnail_var = tk.BooleanVar(value=self.config.get("embed_thumbnail", True))
+        self.normalize_var = tk.BooleanVar(value=self.config.get("normalize", False))
+        ttk.Checkbutton(
+            options_row,
+            text=t("opt_cover", self.lang),
+            variable=self.embed_thumbnail_var,
+            style="Modern.TCheckbutton",
+        ).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(
+            options_row,
+            text=t("opt_norm", self.lang),
+            variable=self.normalize_var,
+            style="Modern.TCheckbutton",
+        ).pack(side="left")
+
+        # Pola metadanych
+        meta_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        meta_row.pack(fill="x", pady=(6, 0))
+        self.meta_vars = {}
+        for key, label_key, placeholder in (
+            ("artist", "meta_artist", "Artysta"),
+            ("album", "meta_album", "Album"),
+            ("genre", "meta_genre", "Gatunek"),
+            ("year", "meta_year", "Rok"),
+            ("comment", "meta_comment", "Komentarz"),
+        ):
+            var = tk.StringVar(value=self.config.get(f"meta_{key}", ""))
+            self.meta_vars[key] = var
+            lbl = ttk.Label(meta_row, text=t(label_key, self.lang) + ":", style="Muted.TLabel")
+            lbl.pack(side="left", padx=(0, 4))
+            ent = ttk.Entry(meta_row, textvariable=var, style="Modern.TEntry", width=18)
+            ent.pack(side="left", padx=(0, 10))
+            ent.insert(0, placeholder) if False else None  # placeholder nie jest wspierane natywnie, pomijamy
+
         # Karta 2: Folder docelowy
         folder_card, folder_inner = self._make_card(container)
         folder_card.pack(fill="x", pady=(0, 12))
 
-        ttk.Label(folder_inner, text="Folder docelowy", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(folder_inner, text=t("folder_label", self.lang), style="CardTitle.TLabel").pack(anchor="w")
         folder_row = ttk.Frame(folder_inner, style="CardInner.TFrame")
         folder_row.pack(fill="x", pady=(8, 0))
 
@@ -385,10 +700,10 @@ class Yt2Mp3Gui:
         self.folder_var = tk.StringVar(value=default_dir)
         self.folder_entry = ttk.Entry(folder_row, textvariable=self.folder_var, style="Modern.TEntry")
         self.folder_entry.pack(side="left", fill="x", expand=True)
-        ttk.Button(folder_row, text="Przeglądaj…", style="Secondary.TButton", command=self._browse).pack(
+        ttk.Button(folder_row, text=t("folder_browse", self.lang), style="Secondary.TButton", command=self._browse).pack(
             side="left", padx=(8, 0)
         )
-        ttk.Button(folder_row, text="Otwórz folder", style="Secondary.TButton", command=self._open_folder).pack(
+        ttk.Button(folder_row, text=t("folder_open", self.lang), style="Secondary.TButton", command=self._open_folder).pack(
             side="left", padx=(6, 0)
         )
 
@@ -397,21 +712,41 @@ class Yt2Mp3Gui:
         action_row.pack(fill="x", pady=(0, 8))
 
         self.download_btn = ttk.Button(
-            action_row, text="Pobierz MP3", style="Primary.TButton", command=self._start_download
+            action_row, text=t("btn_download", self.lang, fmt="MP3"), style="Primary.TButton", command=self._start_download
         )
         self.download_btn.pack(side="left")
         self._update_download_button_label()
 
         self.cancel_btn = ttk.Button(
-            action_row, text="Stop", style="Stop.TButton", command=self._cancel, state="disabled"
+            action_row, text=t("btn_stop", self.lang), style="Stop.TButton", command=self._cancel, state="disabled"
         )
         self.cancel_btn.pack(side="left", padx=(8, 0))
 
-        ttk.Button(action_row, text="Wyczyść logi", style="Secondary.TButton", command=self._clear_log).pack(
-            side="right"
+        # Przełącznik motywu (ciemny / jasny)
+        self.theme_var = tk.StringVar(value=self.config.get("theme", "dark"))
+        self.theme_btn = ttk.Button(
+            action_row,
+            text=t("theme_dark", self.lang) if self.theme_var.get() == "dark" else t("theme_light", self.lang),
+            style="Secondary.TButton",
+            command=self._toggle_theme,
+        )
+        self.theme_btn.pack(side="right", padx=(0, 6))
+
+        # Przełącznik języka (EN / ES / PL)
+        self.lang_var = tk.StringVar(value=self.lang)
+        self.lang_btn = ttk.Button(
+            action_row,
+            text=f"{SUPPORTED_LANGS[self.lang]}",
+            style="Secondary.TButton",
+            command=self._toggle_lang,
+        )
+        self.lang_btn.pack(side="right", padx=(0, 6))
+
+        ttk.Button(action_row, text=t("btn_clear_logs", self.lang), style="Secondary.TButton", command=self._clear_log).pack(
+            side="right", padx=(0, 8)
         )
 
-        self.status_var = tk.StringVar(value="Wklej link YouTube, Spotify lub Twitch i kliknij „Pobierz”.")
+        self.status_var = tk.StringVar(value=t("status_placeholder", self.lang))
         ttk.Label(container, textvariable=self.status_var, style="Status.TLabel").pack(anchor="w", pady=(0, 4))
 
         self.progress = ttk.Progressbar(
@@ -423,7 +758,7 @@ class Yt2Mp3Gui:
         log_card, log_inner = self._make_card(container)
         log_card.pack(fill="both", expand=True)
 
-        ttk.Label(log_inner, text="Dziennik zdarzeń", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(log_inner, text=t("log_header", self.lang), style="CardTitle.TLabel").pack(anchor="w", pady=(0, 6))
         log_frame = ttk.Frame(log_inner, style="CardInner.TFrame")
         log_frame.pack(fill="both", expand=True)
 
@@ -455,7 +790,7 @@ class Yt2Mp3Gui:
 
     def _update_download_button_label(self):
         fmt = (self.format_var.get() or "mp3").upper()
-        self.download_btn.configure(text=f"Pobierz {fmt}")
+        self.download_btn.configure(text=t("btn_download", self.lang, fmt=fmt))
 
     def _set_badge(self, text, color):
         self.badge_var.set(text)
@@ -505,17 +840,20 @@ class Yt2Mp3Gui:
         if item:
             self.current_item = item["index"]
             self.total_items = item["total"]
-            self._set_badge(f"Pobieranie {self.current_item}/{self.total_items}", PALETTE["info"])
+            self._set_badge(t("status_item", self.lang, idx=self.current_item, total=self.total_items), PALETTE["info"])
             if item["name"]:
                 self.progress.stop()
                 self.progress.configure(mode="determinate", maximum=100.0)
                 self.progress["value"] = (self.current_item / max(1, self.total_items)) * 100.0
                 self.status_var.set(
-                    f"Plik {self.current_item} z {self.total_items} • Cięcie ffmpeg • {item['name']}"
+                    t("status_item", self.lang, idx=self.current_item, total=self.total_items)
+                    + f" • Cięcie ffmpeg • {item['name']}"
                 )
             else:
-                self.status_var.set(f"Plik {self.current_item} z {self.total_items}…")
-                self._log(f">>> Plik {self.current_item} z {self.total_items}")
+                self.status_var.set(
+                    t("status_item", self.lang, idx=self.current_item, total=self.total_items) + "…"
+                )
+                self._log(t("status_item", self.lang, idx=self.current_item, total=self.total_items))
             return
 
         self._log(line)
@@ -524,13 +862,15 @@ class Yt2Mp3Gui:
             if str(self.progress.cget("mode")) != "indeterminate":
                 self.progress.configure(mode="indeterminate")
                 self.progress.start(12)
-            self._set_badge("LIVE", PALETTE["accent"])
+            self._set_badge(t("badge_live", self.lang), PALETTE["accent"])
             prefix = (
-                f"Plik {self.current_item} z {self.total_items} • "
+                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
                 if self.current_item and self.total_items
                 else ""
             )
-            self.status_var.set(f"{prefix}LIVE • {live['downloaded']} • {live['speed']} • {live['file']}")
+            self.status_var.set(
+                f"{prefix}{t('status_live', self.lang, downloaded=live['downloaded'], speed=live['speed'], file=live['file'])}"
+            )
             return
 
         parsed = parse_progress_line(line)
@@ -540,7 +880,7 @@ class Yt2Mp3Gui:
                 self.progress.configure(mode="determinate", maximum=100.0)
             self.progress["value"] = parsed["pct"]
             prefix = (
-                f"Plik {self.current_item} z {self.total_items} • "
+                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
                 if self.current_item and self.total_items
                 else ""
             )
@@ -548,13 +888,13 @@ class Yt2Mp3Gui:
                 f"{prefix}{parsed['pct']:.1f}% • {parsed['speed']} • ETA {parsed['eta']} • {parsed['file']}"
             )
         elif line.startswith("Analizuję URL:"):
-            self.status_var.set("Analizowanie adresu URL…")
+            self.status_var.set(t("status_analyzing", self.lang))
         elif line.startswith(("Wykryto playlistę:", "Wykryto utwór Spotify:", "Spotify:")):
             self.status_var.set(line)
         elif line.startswith("[download] Zakończono"):
             self.progress["value"] = 100.0
             prefix = (
-                f"Plik {self.current_item} z {self.total_items} • "
+                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
                 if self.current_item and self.total_items
                 else ""
             )
@@ -565,35 +905,65 @@ class Yt2Mp3Gui:
             return
         url = self.url_var.get().strip()
         if not url:
-            messagebox.showwarning("Uwaga", "Wklej URL YouTube, Spotify lub Twitch.")
+            messagebox.showwarning(t("dialog_warning_url", self.lang), t("dialog_warning_url", self.lang))
             return
         out = self.folder_var.get().strip()
         if not out:
-            messagebox.showwarning("Uwaga", "Wybierz folder docelowy.")
+            messagebox.showwarning(t("dialog_warning_folder", self.lang), t("dialog_warning_folder", self.lang))
             return
 
         mode = self.playlist_mode_var.get()
         fmt = self.format_var.get()
+        embed_thumb = self.embed_thumbnail_var.get()
+        normalize = self.normalize_var.get()
+        metadata = {key: var.get().strip() for key, var in self.meta_vars.items()}
+        metadata = {k: v for k, v in metadata.items() if v}  # usuń puste
         self.cancel_event.clear()
         self.current_item = None
         self.total_items = None
         self.download_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
-        self._set_badge("Pobieranie…", PALETTE["info"])
+        self._set_badge(t("status_downloading", self.lang), PALETTE["info"])
         self.status_var.set("Uruchamianie…")
         self.progress.configure(mode="indeterminate", value=0.0)
         self.progress.start(12)
 
-        save_config(CONFIG_FILE, {"output_folder": out, "playlist_mode": mode, "media_format": fmt})
-        self._log(f">>> Start: {url}")
-        self._log(f">>> Folder: {out} | Tryb: {mode} | Format: {fmt.upper()}")
+        save_config(
+            CONFIG_FILE,
+            {
+                "output_folder": out,
+                "playlist_mode": mode,
+                "media_format": fmt,
+                "embed_thumbnail": embed_thumb,
+                "normalize": normalize,
+                "theme": self.theme_var.get(),
+                "lang": self.lang,
+                "meta_artist": self.meta_vars["artist"].get(),
+                "meta_album": self.meta_vars["album"].get(),
+                "meta_genre": self.meta_vars["genre"].get(),
+                "meta_year": self.meta_vars["year"].get(),
+                "meta_comment": self.meta_vars["comment"].get(),
+            },
+        )
+        self._log(t("msg_start", self.lang, url=url))
+        self._log(
+            t(
+                "msg_folder",
+                self.lang,
+                out=out,
+                mode=mode,
+                fmt=fmt.upper(),
+                cover="tak" if embed_thumb else "nie",
+                norm="tak" if normalize else "nie",
+            )
+        )
 
         self.worker_thread = threading.Thread(
-            target=self._run_backend, args=(url, out, mode, fmt), daemon=True
+            target=self._run_backend, args=(url, out, mode, fmt, embed_thumb, normalize, metadata), daemon=True
         )
         self.worker_thread.start()
 
-    def _run_backend(self, url, out, mode, fmt):
+    def _run_backend(self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
         try:
@@ -604,6 +974,9 @@ class Yt2Mp3Gui:
                     playlist_mode=mode,
                     media_format=fmt,
                     cancel_event=self.cancel_event,
+                    embed_thumbnail=embed_thumbnail,
+                    normalize=normalize,
+                    metadata=metadata,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -625,22 +998,22 @@ class Yt2Mp3Gui:
 
         if self.cancel_event.is_set() or rc == 130:
             self.progress["value"] = 0.0
-            self._set_badge("Zatrzymano", PALETTE["warning"])
-            self.status_var.set("Pobieranie zatrzymane przez użytkownika.")
+            self._set_badge(t("badge_stopped", self.lang), PALETTE["warning"])
+            self.status_var.set(t("msg_stopped", self.lang))
             return
 
         if rc == 0:
             self.progress["value"] = 100.0
-            self._set_badge("Gotowe", PALETTE["success"])
-            self.status_var.set("Pobieranie zakończone pomyślnie.")
-            self._log(">>> Gotowe!")
-            messagebox.showinfo("Sukces", "Pobieranie zakończone pomyślnie.")
+            self._set_badge(t("badge_ready", self.lang), PALETTE["success"])
+            self.status_var.set(t("log_success_download", self.lang))
+            self._log(t("log_success_download", self.lang))
+            messagebox.showinfo(t("dialog_success_title", self.lang), t("dialog_success_msg", self.lang))
         else:
             self.progress["value"] = 0.0
-            self._set_badge("Błąd", PALETTE["error"])
-            self.status_var.set(f"Zakończono z błędem (kod {rc}).")
-            self._log(f">>> Zakończone z kodem błędu {rc}")
-            messagebox.showerror("Błąd", f"Pobieranie zakończone z błędem (kod {rc}). Zobacz dziennik zdarzeń.")
+            self._set_badge(t("dialog_error_title", self.lang), PALETTE["error"])
+            self.status_var.set(t("log_error_download", self.lang, rc=rc))
+            self._log(t("log_error_download", self.lang, rc=rc))
+            messagebox.showerror(t("dialog_error_title", self.lang), t("dialog_error_cli", self.lang, rc=rc))
 
     def _cancel(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
@@ -651,7 +1024,7 @@ class Yt2Mp3Gui:
 
     def _on_close(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
-            if not messagebox.askokcancel("Wyjście", "Pobieranie trwa. Zakończyć i wyjść?"):
+            if not messagebox.askokcancel(t("dialog_exit", self.lang), t("dialog_exit", self.lang)):
                 return
             self.cancel_event.set()
         self.root.destroy()

@@ -166,6 +166,141 @@ def safe_name(name, max_len=150):
     return name[:max_len] or "unknown"
 
 
+def build_metadata_args(metadata):
+    """Zwraca listę argumentów ffmpeg -metadata na podstawie dict metadanych."""
+    args = []
+    mapping = {
+        "title": "title",
+        "artist": "artist",
+        "album": "album",
+        "genre": "genre",
+        "date": "date",
+        "year": "date",
+        "composer": "composer",
+        "comment": "comment",
+        "track": "track",
+    }
+    for key, ffmpeg_key in mapping.items():
+        val = metadata.get(key)
+        if val is not None and str(val).strip():
+            args += ["-metadata", f"{ffmpeg_key}={val}"]
+    return args
+
+
+def extract_metadata_from_info(info):
+    """Wyciąga dostępne metadane z info_dict yt-dlp i parsuje opis YouTube."""
+    metadata = {}
+    title = info.get("title") or ""
+    description = info.get("description") or ""
+    uploader = info.get("uploader") or ""
+    upload_date = info.get("upload_date") or ""
+    webpage_url = info.get("webpage_url") or ""
+
+    # --- Podstawowe pola z info_dict ---
+    for key in ("title", "artist", "album", "genre", "composer"):
+        val = info.get(key)
+        if val:
+            metadata[key] = val
+
+    # release_year / release_date
+    for key in ("release_year", "release_date"):
+        val = info.get(key)
+        if val:
+            metadata["date"] = str(val)
+            break
+
+    # track number
+    for key in ("track", "track_number", "playlist_index"):
+        val = info.get(key)
+        if val:
+            metadata["track"] = str(val)
+            break
+
+    # --- Automatyczne parsowanie opisu YouTube ---
+    desc_meta = _parse_description_metadata(description)
+    for key, val in desc_meta.items():
+        if key not in metadata or not metadata[key]:
+            metadata[key] = val
+
+    # --- Artysta: fallback z tytułu "Artysta - Tytuł" lub z uploader ---
+    if not metadata.get("artist"):
+        if uploader and uploader.lower() not in ("youtube", "youtube music", "topic"):
+            metadata["artist"] = uploader
+        elif " - " in title:
+            candidate = title.split(" - ", 1)[0].strip()
+            if len(candidate) < 100:
+                metadata["artist"] = candidate
+
+    # --- Rok: fallback z upload_date (YYYYMMDD -> YYYY) ---
+    if not metadata.get("date") and upload_date:
+        try:
+            metadata["date"] = str(int(upload_date[:4]))
+        except (ValueError, IndexError):
+            pass
+
+    # --- Komentarz: opis lub URL źródła ---
+    if not metadata.get("comment"):
+        if description:
+            metadata["comment"] = description[:500].strip()
+        elif webpage_url:
+            metadata["comment"] = f"Source: {webpage_url}"
+
+    return metadata
+
+
+def _parse_description_metadata(description):
+    """Parsuje opis YouTube w poszukiwaniu artysty, albumu, gatunku, roku."""
+    metadata = {}
+    if not description:
+        return metadata
+
+    lines = [line.strip() for line in description.splitlines() if line.strip()]
+
+    # Wzorce klucz-wartość: "Artist: ...", "Album: ...", "Genre: ...", "Year: ...", "Released: ..."
+    kv_patterns = {
+        "artist": r"(?:artist|wykonawca|artysta)\s*[:=]\s*(.+)",
+        "album": r"(?:album|płyta)\s*[:=]\s*(.+)",
+        "genre": r"(?:genre|gatunek|styl)\s*[:=]\s*(.+)",
+        "date": r"(?:year|rok|released|wydany|premiera)\s*[:=]\s*(\d{4})",
+        "comment": r"(?:comment|opis)\s*[:=]\s*(.+)",
+    }
+    for key, pattern in kv_patterns.items():
+        for line in lines:
+            m = re.search(pattern, line, re.IGNORECASE)
+            if m:
+                val = m.group(1).strip().strip('"').strip("'")
+                if val:
+                    metadata[key] = val
+                    break
+
+    # Rok z copyright: "℗ 2024 Label" lub "© 2024"
+    if "date" not in metadata:
+        for line in lines:
+            m = re.search(r"[℗©]\s*(\d{4})", line)
+            if m:
+                metadata["date"] = m.group(1)
+                break
+
+    # Artysta z linii typu "Artysta - Tytuł" jeśli opis zaczyna się od takiej linii
+    if "artist" not in metadata and lines:
+        first_line = lines[0]
+        if " - " in first_line and len(first_line) < 150:
+            candidate = first_line.split(" - ", 1)[0].strip()
+            if len(candidate) < 100:
+                metadata["artist"] = candidate
+
+    return metadata
+
+
+def merge_metadata(info_metadata, user_metadata):
+    """Łączy metadane z yt-dlp z tymi podanymi przez użytkownika (użytkownik ma priorytet)."""
+    merged = dict(info_metadata)
+    for key, val in (user_metadata or {}).items():
+        if val is not None and str(val).strip():
+            merged[key] = val
+    return merged
+
+
 _last_progress = {}
 
 
@@ -244,7 +379,61 @@ def parse_description_timestamps(description):
     return sorted(entries.items())
 
 
-def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None):
+def download_thumbnail(info, out_dir, ffmpeg_path=None):
+    """Pobiera miniaturę (okładkę) z YouTube i zwraca ścieżkę do pliku lub None."""
+    thumb_url = info.get("thumbnail")
+    if not thumb_url:
+        return None
+    video_id = info.get("id") or "cover"
+    out_path = out_dir / f"cover_{video_id}.jpg"
+    try:
+        req = urllib.request.Request(thumb_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = resp.read()
+        out_path.write_bytes(data)
+        return out_path
+    except (urllib.error.URLError, OSError):
+        return None
+
+
+def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False, metadata=None):
+    """Dodaje okładkę jako załącznik ID3 i opcjonalnie normalizuje głośność przez ffmpeg."""
+    tmp_path = audio_path.with_suffix(".tmp_cover.mp3")
+    ffmpeg_bin = ffmpeg_path or "ffmpeg"
+    cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
+    cmd += ["-i", str(audio_path)]
+    if cover_path and cover_path.exists():
+        cmd += ["-i", str(cover_path)]
+        cmd += ["-map", "0:a", "-map", "1:v"]
+    else:
+        cmd += ["-map", "0:a"]
+    cmd += ["-c:a", "libmp3lame", "-q:a", "0"]
+    if normalize:
+        cmd += ["-af", "loudnorm=I=-16:LRA=11:TP=-1.5"]
+    cmd += build_metadata_args(metadata or {})
+    if cover_path and cover_path.exists():
+        cmd += ["-c:v", "copy", "-id3v2_version", "3"]
+        cmd += ['-metadata:s:v', "title=\"Album cover\""]
+        cmd += ['-metadata:s:v', "comment=\"Cover (front)\""]
+    cmd += ["-id3v2_version", "3"]
+    cmd += [str(tmp_path)]
+    subprocess.run(cmd, check=True, **_no_window_kwargs())
+    tmp_path.replace(audio_path)
+
+
+def embed_metadata_only(path, metadata, ffmpeg_path=None):
+    """Dodaje/aktualizuje metadane ID3 w istniejącym pliku MP3/MP4 bez przekodowania audio."""
+    tmp_path = path.with_suffix(path.suffix + ".tmp_meta")
+    ffmpeg_bin = ffmpeg_path or "ffmpeg"
+    cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
+    cmd += ["-i", str(path)]
+    cmd += ["-c", "copy"]
+    cmd += build_metadata_args(metadata or {})
+    cmd += ["-id3v2_version", "3"]
+    cmd += [str(tmp_path)]
+    subprocess.run(cmd, check=True, **_no_window_kwargs())
+    tmp_path.replace(path)
+def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=None, normalize=False, metadata=None):
     total = len(segments)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
     for i, (start, title) in enumerate(segments):
@@ -253,18 +442,27 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None):
         print(f"[item] {i + 1}/{total}  {out_name}", flush=True)
         out_path = out_dir / out_name
         cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
+        cmd += ["-i", str(full_path)]
+        if cover_path and cover_path.exists():
+            cmd += ["-i", str(cover_path)]
+            cmd += ["-map", "0:a", "-map", "1:v"]
+        else:
+            cmd += ["-map", "0:a"]
         cmd += ["-ss", str(start)]
         if i + 1 < total:
             cmd += ["-to", str(segments[i + 1][0])]
         cmd += [
-            "-i", str(full_path),
-            "-map", "0:a:0",
             "-c:a", "libmp3lame", "-q:a", "0",
-            "-id3v2_version", "3",
-            "-metadata", f"title={title}",
-            "-metadata", f"track={i + 1}/{total}",
-            str(out_path),
         ]
+        if normalize:
+            cmd += ["-af", "loudnorm=I=-16:LRA=11:TP=-1.5"]
+        cmd += build_metadata_args(metadata or {})
+        if cover_path and cover_path.exists():
+            cmd += ["-c:v", "copy", "-id3v2_version", "3"]
+            cmd += ['-metadata:s:v', "title=\"Album cover\""]
+            cmd += ['-metadata:s:v', "comment=\"Cover (front)\""]
+        cmd += ["-id3v2_version", "3"]
+        cmd += [str(out_path)]
         subprocess.run(cmd, check=True, **_no_window_kwargs())
 
 
@@ -311,6 +509,15 @@ def is_twitch_url(url):
     except ValueError:
         return False
     return host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}
+
+
+def is_kick_url(url):
+    """Zwraca True, jeśli URL należy do Kick (kick.com)."""
+    try:
+        host = urlparse((url or "").strip()).netloc.lower()
+    except ValueError:
+        return False
+    return host in {"kick.com", "www.kick.com"}
 
 
 def _format_download_error(url, err):
@@ -453,7 +660,7 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, **extra):
+def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, **extra):
     """Buduje opcje yt_dlp.YoutubeDL dla wybranego formatu ('mp3' lub 'mp4')."""
     opts = {
         "outtmpl": outtmpl,
@@ -468,18 +675,22 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, **extra):
         opts["merge_output_format"] = "mp4"
     else:
         opts["format"] = "bestaudio/best"
-        opts["postprocessors"] = [{
+        postprocessors = [{
             "key": "FFmpegExtractAudio",
             "preferredcodec": "mp3",
             "preferredquality": "0",
         }]
+        if embed_thumbnail:
+            opts["writethumbnail"] = True
+            postprocessors.append({"key": "EmbedThumbnail"})
+        opts["postprocessors"] = postprocessors
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
     opts.update(extra)
     return opts
 
 
-def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3"):
+def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None):
     """Pobiera pojedynczy utwór Spotify przez wyszukanie na YouTube (bez spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
     artist, title, resolved_url = fetch_spotify_track_metadata(url)
@@ -496,7 +707,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     print(f"Wykryto utwór Spotify: {query}", flush=True)
 
     out_tmpl = str(out_root / f"{safe_name(query)}.%(ext)s")
-    opts = _build_ydl_opts(out_tmpl, media_format=media_format, ffmpeg_path=ffmpeg_path, noplaylist=True)
+    opts = _build_ydl_opts(out_tmpl, media_format=media_format, ffmpeg_path=ffmpeg_path, noplaylist=True, metadata=metadata)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
@@ -506,7 +717,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     print(f"Gotowe: zapisano utwór ze Spotify jako {label} w {out_root}", flush=True)
 
 
-def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3"):
+def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None):
     """Hybrydowa obsługa linków Spotify: spotdl (jeśli dostępny) lub fallback ytsearch1."""
     spotdl_cmd = find_spotdl_command()
     if spotdl_cmd and media_format != "mp4":
@@ -522,10 +733,10 @@ def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3"):
             "Zainstaluj je poleceniem: pip install spotdl"
         )
 
-    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format)
+    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format, metadata=metadata)
 
 
-def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
+def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None):
     opts = {
         "format": "bestaudio/best",
         "outtmpl": out_tmpl,
@@ -540,6 +751,9 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
         opts.update(extra)
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
+    if embed_thumbnail:
+        opts["writethumbnail"] = True
+        opts.setdefault("postprocessors", []).append({"key": "EmbedThumbnail"})
     opts["progress_hooks"] = [progress_hook]
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
@@ -853,10 +1067,17 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
     return True
 
 
-def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3"):
+def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
+
+    info_metadata = extract_metadata_from_info(info)
+    metadata = merge_metadata(info_metadata, metadata)
+
+    cover_path = None
+    if embed_thumbnail and media_format == "mp3":
+        cover_path = download_thumbnail(info, out_root, ffmpeg_path=ffmpeg_path)
 
     if chapters:
         movie_dir = out_root / safe_name(title)
@@ -867,6 +1088,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             ffmpeg_path=ffmpeg_path,
             split_chapters=True,
             noplaylist=True,
+            metadata=metadata,
         )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
@@ -882,7 +1104,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
 
         video_id = info.get("id") or "audio"
         tmpl = str(tmp_root / f"full_{video_id}.%(ext)s")
-        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path)
+        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path, metadata=metadata)
 
         candidates = list(tmp_root.glob(f"full_{video_id}.*"))
         if not candidates:
@@ -890,7 +1112,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         full_path = candidates[0]
 
         try:
-            cut_with_ffmpeg(full_path, segments, movie_dir, ffmpeg_path=ffmpeg_path)
+            cut_with_ffmpeg(full_path, segments, movie_dir, ffmpeg_path=ffmpeg_path, cover_path=cover_path, normalize=normalize, metadata=metadata)
         finally:
             try:
                 full_path.unlink(missing_ok=True)
@@ -902,15 +1124,38 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             str(out_root / "%(title)s.%(ext)s"),
             media_format=media_format,
             ffmpeg_path=ffmpeg_path,
+            embed_thumbnail=embed_thumbnail,
             noplaylist=True,
+            metadata=metadata,
         )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         label = "MP4" if media_format == "mp4" else "MP3"
         print(f"Gotowe: pojedynczy plik {label} zapisano w {out_root}")
 
+        if embed_thumbnail and media_format == "mp3" and cover_path and cover_path.exists():
+            # Znajdź najnowszy plik MP3 w out_root (wygenerowany przez powyższe pobranie)
+            mp3_files = sorted(out_root.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if mp3_files:
+                latest_mp3 = mp3_files[0]
+                try:
+                    embed_cover_audio(latest_mp3, cover_path, ffmpeg_path=ffmpeg_path, normalize=normalize, metadata=metadata)
+                    print(f"[cover] Osadzono okładkę w {latest_mp3.name}", flush=True)
+                except subprocess.CalledProcessError as e:
+                    print(f"UWAGA: Nie udało się osadzić okładki: {e}", flush=True)
 
-def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3"):
+        if media_format == "mp3" and metadata:
+            # Zastosuj metadane do najnowszego pliku MP3 w out_root (bez przekodowania)
+            mp3_files = sorted(out_root.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if mp3_files:
+                try:
+                    embed_metadata_only(mp3_files[0], metadata, ffmpeg_path=ffmpeg_path)
+                    print(f"[meta] Osadzono metadane w {mp3_files[0].name}", flush=True)
+                except subprocess.CalledProcessError as e:
+                    print(f"UWAGA: Nie udało się osadzić metadanych: {e}", flush=True)
+
+
+def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None):
     global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
@@ -922,19 +1167,28 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3"):
     playlist_dir = out_root / safe_name(playlist_title)
     playlist_dir.mkdir(parents=True, exist_ok=True)
 
+    info_metadata = extract_metadata_from_info(info)
+    metadata = merge_metadata(info_metadata, metadata)
+
+    cover_path = None
+    if embed_thumbnail and media_format == "mp3":
+        cover_path = download_thumbnail(info, playlist_dir, ffmpeg_path=ffmpeg_path)
+
     opts = _build_ydl_opts(
         str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
         media_format=media_format,
         ffmpeg_path=ffmpeg_path,
+        embed_thumbnail=embed_thumbnail,
         noplaylist=False,
         ignoreerrors=True,
+        metadata=metadata,
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None):
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None):
     """Główna logika pobierania — używana zarówno przez CLI, jak i wbudowana w GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
@@ -990,6 +1244,9 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         if not info:
             die("Nie udało się pobrać metadanych (niedostępny materiał lub nieprawidłowy URL).")
 
+        extractor = info.get("extractor") or "nieznane"
+        print(f"Źródło: {extractor} | {url}", flush=True)
+
         is_live = bool(info.get("is_live") or info.get("live_status") == "is_live")
         if is_live:
             print(
@@ -1004,9 +1261,9 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             ):
                 return
             if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format)
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata)
             else:
-                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format)
+                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata)
         except yt_dlp.utils.DownloadError as e:
             die(f"Błąd pobierania: {_format_download_error(url, e)}")
     finally:
@@ -1017,9 +1274,9 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Pobiera audio (MP3) lub wideo (MP4) z YouTube i Spotify przez yt-dlp + ffmpeg."
+        description="Pobiera audio (MP3) lub wideo (MP4) ze wszystkich serwisów obsługiwanych przez yt-dlp (YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych)."
     )
-    parser.add_argument("url", nargs="?", help="URL YouTube lub Spotify")
+    parser.add_argument("url", nargs="?", help="URL dowolnego serwisu obsługiwanego przez yt-dlp")
     parser.add_argument(
         "--out",
         default=str(DEFAULT_OUT),
@@ -1030,6 +1287,49 @@ def main():
         choices=["mp3", "mp4"],
         default="mp3",
         help="Format wyjściowy: mp3 (audio VBR q=0) lub mp4 (wideo)",
+    )
+    parser.add_argument(
+        "--embed-thumbnail",
+        action="store_true",
+        default=True,
+        help="Osadź miniaturę YouTube jako okładkę ID3 w MP3 (domyślnie włączone)",
+    )
+    parser.add_argument(
+        "--no-thumbnail",
+        action="store_false",
+        dest="embed_thumbnail",
+        help="Wyłącz osadzanie miniaturki",
+    )
+    parser.add_argument(
+        "--normalize",
+        action="store_true",
+        default=False,
+        help="Normalizuj głośność do -16 LUFS (ffmpeg loudnorm)",
+    )
+    parser.add_argument(
+        "--artist",
+        default=None,
+        help="Artysta (metadane ID3 / MP4)",
+    )
+    parser.add_argument(
+        "--album",
+        default=None,
+        help="Album (metadane ID3 / MP4)",
+    )
+    parser.add_argument(
+        "--genre",
+        default=None,
+        help="Gatunek (metadane ID3 / MP4)",
+    )
+    parser.add_argument(
+        "--year",
+        default=None,
+        help="Rok wydania (metadane ID3 / MP4)",
+    )
+    parser.add_argument(
+        "--comment",
+        default=None,
+        help="Komentarz (metadane ID3 / MP4)",
     )
     playlist_group = parser.add_mutually_exclusive_group()
     playlist_group.add_argument(
@@ -1044,10 +1344,25 @@ def main():
     )
     args = parser.parse_args()
 
-    url = args.url or input("Wklej URL YouTube lub Spotify: ").strip()
+    url = args.url or input("Wklej URL dowolnego serwisu yt-dlp: ").strip()
     playlist_mode = "single" if args.no_playlist else ("playlist" if args.playlist else "auto")
+    metadata = {
+        "artist": args.artist,
+        "album": args.album,
+        "genre": args.genre,
+        "date": args.year,
+        "comment": args.comment,
+    }
     try:
-        run_download(url, out_dir=args.out, playlist_mode=playlist_mode, media_format=args.format)
+        run_download(
+            url,
+            out_dir=args.out,
+            playlist_mode=playlist_mode,
+            media_format=args.format,
+            embed_thumbnail=args.embed_thumbnail,
+            normalize=args.normalize,
+            metadata=metadata,
+        )
     except DownloadCancelled:
         die("Anulowano przez użytkownika.", code=130)
 

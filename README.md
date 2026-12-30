@@ -1,18 +1,22 @@
-# yt2mp3 — YouTube & Spotify to MP3 converter
+# yt2mp3 — Konwerter audio/wideo z dowolnego serwisu (yt-dlp)
 
-Desktop tool for downloading audio from YouTube and Spotify and saving it as high-quality MP3 (VBR, `-q:a 0`).
+Desktop tool for downloading audio/video from **any service supported by yt-dlp** (YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram and hundreds more) and saving it as high-quality MP3 (VBR, `-q:a 0`).
 
 ## Features
 
-- **Single YouTube video** → one MP3 file
-- **YouTube playlist** → each track as a separate MP3 with `NN - Title.mp3` naming inside a playlist folder (fast `extract_flat` detection)
+- **Any yt-dlp-supported service** — paste a URL from YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram, SoundCloud, etc. yt-dlp handles the extraction natively.
+- **Single video/track** → one MP3/MP4 file
+- **Playlist** → each track as a separate MP3 with `NN - Title.mp3` naming inside a playlist folder
 - **YouTube Mix (`list=RD...`)** → automatically downloads only the linked track by default (use `--playlist` to download the entire Mix)
-- **Video with YouTube chapters** → split into per-chapter MP3s via `yt-dlp --split-chapters`
+- **Video with chapters** → split into per-chapter MP3s via `yt-dlp --split-chapters`
 - **Video without chapters, but with timestamps in description** → parses `MM:SS` / `HH:MM:SS` from the description, downloads full audio to a temp folder, then cuts with `ffmpeg` into individual MP3s with title + track metadata; temp file is deleted afterwards
-- **No chapters, no timestamps** → falls back to a single MP3
+- **Cover art (thumbnail) embedded in ID3 tags** — service thumbnail is downloaded and embedded into MP3 via ffmpeg (`--embed-thumbnail` on by default, `--no-thumbnail` to disable)
+- **Loudness normalization** — optional `ffmpeg loudnorm` (-16 LUFS / LRA 11 / TP -1.5) via `--normalize` flag
+- **Full ID3 / MP4 metadata** — artist, album, genre, year, comment, composer, track number embedded via ffmpeg (`--artist`, `--album`, `--genre`, `--year`, `--comment`; GUI fields also available). Metadata is **automatically extracted** from yt-dlp info and the video description (patterns like `Artist: ...`, `Album: ...`, `Genre: ...`, `Year: ...`, `℗ 2024`), title separator (`Artist - Title`), uploader name, and `upload_date`. CLI values take precedence over auto-extracted ones.
 - **Spotify (hybrid mode)**:
   - If `spotdl` is installed (`pip install spotdl`), handles single tracks, albums, and playlists via `spotdl`
-  - Without `spotdl`, single tracks (`open.spotify.com/track/...`) are resolved from Spotify metadata and downloaded via `yt-dlp` (`ytsearch1:Artist - Title`)
+  - Without `spotdl`, single tracks are resolved from Spotify metadata and downloaded via `yt-dlp` (`ytsearch1:Artist - Title`)
+- **Live streams (Twitch, Kick, YouTube LIVE, …)** → recorded via ffmpeg until you click Stop
 - **Modern dark-mode GUI** (`tkinter` / `ttk` `clam`, embedded `yt2mp3` backend — works standalone in `.exe`):
   - URL input with **Wklej** (Paste), **Wyczyść** (Clear), and `Enter` key support
   - Link mode selector (**Auto**, **Tylko 1 utwór**, **Cała lista / Mix**)
@@ -69,6 +73,10 @@ python C:\AI\mp3\yt2mp3.py --out D:\Muzyka "https://youtube.com/playlist?list=..
 python C:\AI\mp3\yt2mp3.py --no-playlist "https://youtube.com/watch?v=...&list=..."
 python C:\AI\mp3\yt2mp3.py --playlist "https://youtube.com/watch?v=...&list=RD..."
 python C:\AI\mp3\yt2mp3.py "https://open.spotify.com/track/..."
+python C:\AI\mp3\yt2mp3.py --no-thumbnail --normalize "https://youtube.com/watch?v=..."
+python C:\AI\mp3\yt2mp3.py "https://kick.com/..."
+python C:\AI\mp3\yt2mp3.py --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
+python C:\AI\mp3\yt2mp3.py --format mp4 "https://vimeo.com/..."
 ```
 
 ## Build standalone .exe (Windows only)
@@ -78,6 +86,12 @@ pip install pyinstaller
 pyinstaller C:\AI\mp3\yt2mp3_gui.spec
 ```
 Result: `dist\yt2mp3_gui.exe`
+
+### GUI options
+
+- **Osadź okładkę (ID3)** — pobiera miniaturę z YouTube i zapisuje ją w tagach ID3 MP3 (domyślnie włączone)
+- **Normalizuj głośność (loudnorm)** — stosuje ffmpeg `loudnorm=I=-16:LRA=11:TP=-1.5` dla jednolitego poziomu głośności
+- **Motyw ciemny / jasny** — przełącznik w prawym górnym rogu okna, zapisywany w `yt2mp3_config.json`
 
 ## How splitting & sources work
 
@@ -127,3 +141,7 @@ During download `yt-dlp` prints progress to stdout (captured and parsed by the G
 ```
 
 Updates are throttled (min. 1% change or 1 second) so the log doesn't get flooded.
+
+## Languages
+
+The GUI supports **English (🇺🇸)**, **Español (🇪🇸)** and **Polski (🇵🇱)**. Click the language button in the top-right of the action bar to cycle between them; your choice is saved in `yt2mp3_config.json` and restored on next launch.

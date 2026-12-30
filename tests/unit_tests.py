@@ -63,11 +63,13 @@ from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     DownloadCancelled,
     _YdlLogger,
     _format_download_error,
+    extract_metadata_from_info,
     get_spotify_resource_type,
     handle_spotify,
     is_spotify_url,
     is_twitch_url,
     is_youtube_mix_with_video,
+    merge_metadata,
     parse_description_timestamps,
     parse_m3u8_segments,
     parse_spotify_track_html,
@@ -164,6 +166,85 @@ class TestParseDescriptionTimestamps(unittest.TestCase):
         entries = parse_description_timestamps(desc)
         times = [t for t, _ in entries]
         self.assertEqual(times, sorted(times))
+
+
+class TestExtractMetadataFromInfo(unittest.TestCase):
+    def test_basic_info_only(self):
+        info = {
+            "title": "Moja Piosenka",
+            "artist": "Wykonawca",
+            "album": "Album X",
+            "genre": "Rock",
+            "uploader": "Kanał Muzyczny",
+            "upload_date": "20240615",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["artist"], "Wykonawca")
+        self.assertEqual(meta["album"], "Album X")
+        self.assertEqual(meta["genre"], "Rock")
+        self.assertEqual(meta["date"], "2024")
+
+    def test_artist_from_title_separator(self):
+        info = {
+            "title": "Pink Floyd - Comfortably Numb",
+            "uploader": "YouTube",
+            "description": "",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["artist"], "Pink Floyd")
+
+    def test_artist_from_uploader(self):
+        info = {
+            "title": "Tytuł utworu",
+            "uploader": "Oficjalny Kanał",
+            "description": "",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["artist"], "Oficjalny Kanał")
+
+    def test_description_key_value_patterns(self):
+        info = {
+            "title": "Tytuł",
+            "description": "Artist: Daft Punk\nAlbum: Discovery\nGenre: Electronic\nYear: 2001",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["artist"], "Daft Punk")
+        self.assertEqual(meta["album"], "Discovery")
+        self.assertEqual(meta["genre"], "Electronic")
+        self.assertEqual(meta["date"], "2001")
+
+    def test_description_copyright_year(self):
+        info = {
+            "title": "Tytuł",
+            "description": "℗ 2023 Warner Music",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["date"], "2023")
+
+    def test_description_first_line_artist(self):
+        info = {
+            "title": "Inny tytuł",
+            "description": "Radiohead - Karma Police\nAlbum: OK Computer",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertEqual(meta["artist"], "Radiohead")
+
+    def test_comment_from_description(self):
+        info = {
+            "title": "Tytuł",
+            "description": "To jest opis filmu z YouTube który jest dość długi",
+        }
+        meta = extract_metadata_from_info(info)
+        self.assertIn("opis filmu", meta["comment"])
+
+    def test_merge_with_user_metadata_priority(self):
+        info = {
+            "title": "Tytuł",
+            "artist": "Artysta Z YouTube",
+            "description": "",
+        }
+        merged = merge_metadata(extract_metadata_from_info(info), {"artist": "Artysta Od Użytkownika"})
+        self.assertEqual(merged["artist"], "Artysta Od Użytkownika")
 
 
 class TestCLIFlowWithMocks(unittest.TestCase):
@@ -285,7 +366,7 @@ class TestPlaylistAndChaptersFlow(unittest.TestCase):
             out_root = Path(tmpdir)
             tmp_file = out_root / ".tmp" / "full_vid2.webm"
 
-            def fake_download(url, tmpl, ffmpeg_path=None):
+            def fake_download(url, tmpl, ffmpeg_path=None, metadata=None):
                 tmp_file.parent.mkdir(parents=True, exist_ok=True)
                 tmp_file.write_bytes(b"audio")
 
