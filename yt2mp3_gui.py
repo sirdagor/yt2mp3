@@ -22,6 +22,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import yt2mp3
+from yt2mp3.history import (  # noqa: E402
+    USER_AGENTS_DESCRIBED,
+    get_user_agent_for_label,
+    resolve_user_agent_value,
+)
 
 
 def get_app_dir():
@@ -727,8 +732,21 @@ class Yt2Mp3Gui:
         self.proxy_var = tk.StringVar(value=self.config.get("proxy", ""))
         ttk.Entry(proxy_row, textvariable=self.proxy_var, style="Modern.TEntry", width=25).pack(side="left", padx=(0, 10))
         ttk.Label(proxy_row, text=t("user_agent_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(10, 4))
+        # Combobox z opisanymi User-Agentami; przechowywana wartość to opis, backend rozwiązuje do ciągu UA.
         self.user_agent_var = tk.StringVar(value=self.config.get("user_agent", ""))
-        ttk.Entry(proxy_row, textvariable=self.user_agent_var, style="Modern.TEntry", width=25).pack(side="left")
+        ua_labels = [desc for desc, _ua in USER_AGENTS_DESCRIBED]
+        self.user_agent_combo = ttk.Combobox(
+            proxy_row,
+            textvariable=self.user_agent_var,
+            values=ua_labels,
+            width=25,
+            state="readonly",
+        )
+        self.user_agent_combo.pack(side="left")
+        # Jeśli przechowywana wartość nie pasuje do żadnego opisu (np. starszy config z raw UA),
+        # pokaż ją jako własną opcję.
+        if self.user_agent_var.get() not in ua_labels:
+            self.user_agent_combo.set(self.user_agent_var.get())
 
         # Pola metadanych
         meta_row = ttk.Frame(url_inner, style="CardInner.TFrame")
@@ -1136,7 +1154,7 @@ class Yt2Mp3Gui:
                     normalize=normalize,
                     metadata=metadata,
                     proxy=self.proxy_var.get(),
-                    user_agent=self.user_agent_var.get(),
+                    user_agent=resolve_user_agent_value(self.user_agent_var.get()),
                     skip_existing=skip_existing,
                 )
         except yt2mp3.DownloadCancelled:

@@ -25,6 +25,36 @@ USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
 ]
 
+# Lista (opis, ciąg User-Agent) dla GUI. None oznacza "losowy / rotacja".
+USER_AGENTS_DESCRIBED = [
+    ("Losowy (rotacja)", None),
+    ("Chrome (Windows)", USER_AGENTS[0]),
+    ("Chrome (macOS)", USER_AGENTS[1]),
+    ("Chrome (Linux)", USER_AGENTS[2]),
+    ("Firefox (Windows)", USER_AGENTS[3]),
+    ("Safari (macOS)", USER_AGENTS[4]),
+]
+
+
+def get_user_agent_for_label(label):
+    """Zwraca ciąg User-Agent dla opisu z listy USER_AGENTS_DESCRIBED.
+    Dla 'Losowy (rotacja)' zwraca None (backend zastosuje rotate_user_agent())."""
+    for desc, ua in USER_AGENTS_DESCRIBED:
+        if desc == label:
+            return ua
+    # Backward compatibility: jeśli label to raw ciąg UA, zwróć go jak jest.
+    return label
+
+
+def resolve_user_agent_value(stored_value):
+    """Rozwiązuje przechowywany użytkownik agent na ciąg do użycia przez backend.
+    None lub pusty ciąg oznacza rotację."""
+    if stored_value is None or stored_value == "":
+        return None
+    # Sprawdź czy to opis z listy
+    ua = get_user_agent_for_label(stored_value)
+    return ua
+
 _user_agent_index = 0
 
 
