@@ -13,13 +13,13 @@ Narzędzie desktopowe do pobierania dźwięku z YouTube oraz Spotify i zapisywan
 - **Spotify (tryb hybrydowy)**:
   - Gdy zainstalowane jest `spotdl` (`pip install spotdl`), obsługuje pojedyncze utwory, albumy i playlisty przez `spotdl`
   - Bez `spotdl` pojedyncze utwory (`open.spotify.com/track/...`) są rozpoznawane z metadanych Spotify i pobierane przez `yt-dlp` (`ytsearch1:Wykonawca - Tytuł`)
-- **Nowoczesne GUI w trybie ciemnym** (`tkinter` / `ttk` `clam`):
+- **Nowoczesne GUI w trybie ciemnym** (`tkinter` / `ttk` `clam`, z wbudowanym backendem `yt2mp3` — działa samodzielnie w `.exe`):
   - Pole URL z przyciskami **Wklej**, **Wyczyść** i obsługą klawisza `Enter`
   - Przełącznik trybu linku (**Auto**, **Tylko 1 utwór**, **Cała lista / Mix**)
   - Wybór folderu + przycisk **Otwórz folder**
-  - Realny pasek postępu `%` z prędkością, ETA i nazwą pliku
-  - Kolorowany dziennik zdarzeń, badge statusu oraz przycisk **Anuluj**
-  - Zapamiętywanie `output_folder` i `playlist_mode` w `yt2mp3_config.json`
+  - Realny pasek postępu `%` z licznikiem plików (`Plik X z Y`), prędkością, ETA i nazwą pliku
+  - Kolorowany dziennik zdarzeń, badge statusu (`Pobieranie X/Y`) oraz przycisk **Stop** (przerywa pobieranie, postprocessing `ffmpeg` oraz `spotdl`)
+  - Zapamiętywanie `output_folder` i `playlist_mode` w `yt2mp3_config.json` (zapisywanym obok `.exe`)
 - **CLI** z flagami `--out`, `--no-playlist` oraz `--playlist`
 
 ## Wymagania
@@ -37,9 +37,10 @@ Narzędzie desktopowe do pobierania dźwięku z YouTube oraz Spotify i zapisywan
 ```
 C:\AI\mp3\
 ├── yt2mp3.py          # Backend CLI (yt-dlp + ffmpeg + obsługa Spotify)
-├── yt2mp3_gui.py      # Nowoczesna aplikacja GUI (tkinter/ttk)
+├── yt2mp3_gui.py      # Nowoczesna aplikacja GUI (tkinter/ttk, wbudowany yt2mp3)
 ├── yt2mp3_gui.spec    # Konfiguracja budowania PyInstaller
 ├── yt2mp3_config.json # Automatycznie generowane: pamięta folder i tryb linku
+├── .gitignore         # Ignoruje build/, dist/, __pycache__/ i lokalny config
 ├── tests/
 │   └── unit_tests.py  # Testy jednostkowe (bez dostępu do sieci)
 ├── README.md          # Dokumentacja (angielski)
@@ -58,7 +59,7 @@ python C:\AI\mp3\yt2mp3_gui.py
 2. Wybierz tryb linku (`Auto`, pojedynczy utwór lub cała lista/Mix)
 3. Wybierz folder docelowy (zapamiętywany między uruchomieniami)
 4. Kliknij **Pobierz MP3** (lub naciśnij `Enter`)
-5. Obserwuj pasek postępu i logi na żywo; kliknij **Anuluj**, aby przerwać
+5. Obserwuj pasek postępu (`Plik X z Y`) i logi na żywo; kliknij **Stop**, aby przerwać
 
 ### CLI
 
@@ -98,7 +99,7 @@ Użytek osobisty. `yt-dlp`, `ffmpeg` i `spotdl` zachowują swoje własne licencj
 
 ## Testy
 
-Testy jednostkowe znajdują się w `tests/unit_tests.py` (36 testów) i pokrywają:
+Testy jednostkowe znajdują się w `tests/unit_tests.py` (42 testy) i pokrywają:
 
 - `time_to_seconds` — parsowanie MM:SS i HH:MM:SS
 - `safe_name` — znaki niedozwolone w Windows, obcinanie, pusty/None
@@ -107,7 +108,8 @@ Testy jednostkowe znajdują się w `tests/unit_tests.py` (36 testów) i pokrywaj
 - `handle_single_video` i `handle_playlist` — pojedynczy film, rozdziały, timestampy w opisie i playlista z zamockowanym `yt-dlp`/`ffmpeg`
 - `cut_with_ffmpeg` — weryfikacja wywołania `ffmpeg` raz na segment
 - Obsługa Spotify — rozpoznawanie URL/zasobów, parsowanie HTML, preferowanie `spotdl` i fallback `ytsearch1:`
-- Helpery GUI — parsowanie linii postępu, budowanie komendy CLI, odczyt/zapis konfiguracji i kolorowanie logów
+- Wbudowany backend i zatrzymywanie — `run_download` z `cancel_event`, przerywanie w `progress_hook` / `postprocessor_hook` (`DownloadCancelled`), `_GuiLogStream` oraz `get_app_dir` w trybie `.exe`
+- Helpery GUI — parsowanie linii postępu oraz `[item] X/Y`, budowanie komendy CLI, odczyt/zapis konfiguracji i kolorowanie logów
 
 Uruchomienie bez dostępu do sieci (`yt-dlp` jest zastępowane atrapą):
 

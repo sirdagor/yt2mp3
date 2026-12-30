@@ -13,13 +13,13 @@ Desktop tool for downloading audio from YouTube and Spotify and saving it as hig
 - **Spotify (hybrid mode)**:
   - If `spotdl` is installed (`pip install spotdl`), handles single tracks, albums, and playlists via `spotdl`
   - Without `spotdl`, single tracks (`open.spotify.com/track/...`) are resolved from Spotify metadata and downloaded via `yt-dlp` (`ytsearch1:Artist - Title`)
-- **Modern dark-mode GUI** (`tkinter` / `ttk` `clam`):
+- **Modern dark-mode GUI** (`tkinter` / `ttk` `clam`, embedded `yt2mp3` backend — works standalone in `.exe`):
   - URL input with **Wklej** (Paste), **Wyczyść** (Clear), and `Enter` key support
   - Link mode selector (**Auto**, **Tylko 1 utwór**, **Cała lista / Mix**)
   - Folder picker + **Otwórz folder** (Open folder) button
-  - Real-time `%` progress bar with speed, ETA, and filename
-  - Color-coded live event log, status badge, and **Anuluj** (Cancel) button
-  - Remembers `output_folder` and `playlist_mode` in `yt2mp3_config.json`
+  - Real-time `%` progress bar with item counter (`Plik X z Y`), speed, ETA, and filename
+  - Color-coded live event log, status badge (`Pobieranie X/Y`), and **Stop** button (interrupts download, `ffmpeg` postprocessing, and `spotdl`)
+  - Remembers `output_folder` and `playlist_mode` in `yt2mp3_config.json` (saved next to `.exe` when packaged)
 - **CLI** with `--out`, `--no-playlist`, and `--playlist` flags
 
 ## Requirements
@@ -37,9 +37,10 @@ Desktop tool for downloading audio from YouTube and Spotify and saving it as hig
 ```
 C:\AI\mp3\
 ├── yt2mp3.py          # CLI backend (yt-dlp + ffmpeg + Spotify hybrid)
-├── yt2mp3_gui.py      # Modern desktop GUI (tkinter/ttk)
+├── yt2mp3_gui.py      # Modern desktop GUI (tkinter/ttk, embeds yt2mp3)
 ├── yt2mp3_gui.spec    # PyInstaller build specification
 ├── yt2mp3_config.json # Auto-generated: remembers output folder and link mode
+├── .gitignore         # Ignores build/, dist/, __pycache__/, and local config
 ├── tests/
 │   └── unit_tests.py  # Unit tests (no network required)
 ├── README.md          # This file (English)
@@ -58,7 +59,7 @@ python C:\AI\mp3\yt2mp3_gui.py
 2. Choose link mode (`Auto`, single track, or full playlist/Mix)
 3. Choose the output folder (remembered between runs)
 4. Click **Pobierz MP3** (or press `Enter`)
-5. Watch the progress bar and live logs; click **Anuluj** to stop
+5. Watch the progress bar (`Plik X z Y`) and live logs; click **Stop** to interrupt
 
 ### CLI
 
@@ -98,7 +99,7 @@ Personal use. yt-dlp, ffmpeg, and spotdl retain their own licenses.
 
 ## Tests
 
-Unit tests live in `tests/unit_tests.py` (36 tests) and cover:
+Unit tests live in `tests/unit_tests.py` (42 tests) and cover:
 
 - `time_to_seconds` — MM:SS and HH:MM:SS parsing
 - `safe_name` — Windows-invalid characters, truncation, empty/None
@@ -107,7 +108,8 @@ Unit tests live in `tests/unit_tests.py` (36 tests) and cover:
 - `handle_single_video` & `handle_playlist` — single video, chapters, description timestamps, and playlist flow with mocked `yt-dlp`/`ffmpeg`
 - `cut_with_ffmpeg` — verifies ffmpeg is invoked once per segment
 - Spotify support — URL/resource detection, HTML metadata parsing, `spotdl` preference, and `ytsearch1:` fallback
-- GUI helpers — progress line parsing, CLI command building, config roundtrip, and log tag classification
+- Embedded backend & cancellation — `run_download` with `cancel_event`, `progress_hook` / `postprocessor_hook` interruption (`DownloadCancelled`), `_GuiLogStream`, and `get_app_dir` in frozen `.exe` mode
+- GUI helpers — progress line & `[item] X/Y` parsing, CLI command building, config roundtrip, and log tag classification
 
 Run them without network access (`yt-dlp` is stubbed):
 
