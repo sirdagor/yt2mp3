@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-yt2mp3.py
-Pobiera audio/wideo z dowolnego serwisu obsługiwanego przez yt-dlp i zapisuje jako MP3 (VBR q=0) lub MP4.
-Obsługuje YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych serwisów.
+yt2mp3 — backend pobierania audio/wideo z dowolnego serwisu obsługiwanego przez yt-dlp.
+Pakiet rozdzielony na moduły:
+  yt2mp3/metadata.py      — pure: safe_name, time_to_seconds, extract_metadata_from_info, parse_description_timestamps, build_metadata_args, merge_metadata
+  yt2mp3/history.py       — pure: append_history, load_history, is_duplicate, HISTORY_FILE, DEFAULT_OUT, rotate_user_agent, USER_AGENTS
+  yt2mp3/ffmpeg_utils.py  — pure: find_ffmpeg, _ffmpeg_candidates, _no_window_kwargs, download_thumbnail
+  yt2mp3/spotify_utils.py — pure: is_spotify_url, get_spotify_resource_type, find_spotdl_command, parse_spotify_track_html, fetch_spotify_track_metadata, _format_download_error, is_twitch_url, is_youtube_mix_with_video
+  yt2mp3/yt_dlp_utils.py  — pure: _build_ydl_opts, _YdlLogger
 
-Wymagania:
-    pip install yt-dlp
-    ffmpeg dostępny w PATH (https://ffmpeg.org/download.html)
-
-Uruchomienie:
-    python yt2mp3.py "https://youtube.com/watch?v=..."
-    python yt2mp3.py --out D:\\Muzyka "https://youtube.com/playlist?list=..."
+Wszystkie funkcje, które testy patchują (patch("yt2mp3.X")) lub które wywołują
+patchowane funkcje, pozostają w tym module (``__init__.py``), by mock.patch
+działał tak jak dotych. Publiczne nazwy są re-eksportowane dla kompatybilności
+z GUI (yt2mp3_gui.py) i z testami.
 """
 
 import argparse
@@ -30,36 +31,57 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
-try:
-    import yt_dlp
-    from yt_dlp.utils import sanitize_filename
-except ImportError:
-    print("BŁĄD: brak biblioteki yt-dlp. Zainstaluj: pip install yt-dlp")
-    sys.exit(1)
+import yt_dlp
 
-DEFAULT_OUT = Path("C:/AI/mp3")
-TEMP_SUBDIR = ".tmp"
+# ── Re-eksporty z podmodułów (publiczny API, kompatybilność z testami i GUI) ──
+from yt2mp3.metadata import (  # noqa: E402
+    safe_name,
+    time_to_seconds,
+    build_metadata_args,
+    extract_metadata_from_info,
+    _parse_description_metadata,
+    merge_metadata,
+    parse_description_timestamps,
+    TIMESTAMP_LEADING,
+    TIMESTAMP_TRAILING,
+)
+from yt2mp3.history import (  # noqa: E402
+    is_duplicate,
+    DEFAULT_OUT,
+    TEMP_SUBDIR,
+    rotate_user_agent,
+    USER_AGENTS,
+)
+from yt2mp3.ffmpeg_utils import (  # noqa: E402
+    find_ffmpeg,
+    _ffmpeg_candidates,
+    _no_window_kwargs,
+    download_thumbnail,
+)
+from yt2mp3.spotify_utils import (  # noqa: E402
+    is_spotify_url,
+    get_spotify_resource_type,
+    find_spotdl_command,
+    parse_spotify_track_html,
+    fetch_spotify_track_metadata,
+    _format_download_error,
+    is_twitch_url,
+    is_youtube_mix_with_video,
+)
+from yt2mp3.yt_dlp_utils import (  # noqa: E402
+    _build_ydl_opts,
+    _YdlLogger,
+)
+
+# ── Globale stanowe (dostępne przez testy jako yt2mp3.X) ──
+_active_cancel_event = None
+_current_playlist_total = None
+_last_item_reported = None
+_last_progress = {}
+
+# ── Historia pobrań (globalny HISTORY_FILE — testy patchują yt2mp3.HISTORY_FILE) ──
 HISTORY_FILE = DEFAULT_OUT / "downloads.json"
-
-USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
-]
-
-_user_agent_index = 0
-
-
-def rotate_user_agent():
-    """Zwraca kolejny User-Agent z listy (rotacja)."""
-    global _user_agent_index
-    ua = USER_AGENTS[_user_agent_index % len(USER_AGENTS)]
-    _user_agent_index += 1
-    return ua
 
 
 def append_history(record):
@@ -97,26 +119,7 @@ def load_history():
     return []
 
 
-def is_duplicate(out_root, title, artist):
-    """Sprawdza czy plik o danym tytule/artyście już istnieje w folderze docelowym."""
-    stem = safe_name(title)
-    if artist:
-        stem = safe_name(f"{artist} - {title}")
-    # Sprawdź MP3 i MP4
-    for ext in ("mp3", "mp4"):
-        if (out_root / f"{stem}.{ext}").exists():
-            return True
-        # Sprawdź też z numeracją (1), (2) itp.
-        for i in range(1, 10):
-            if (out_root / f"{stem} ({i}).{ext}").exists():
-                return True
-    return False
-
-_active_cancel_event = None
-_current_playlist_total = None
-_last_item_reported = None
-
-
+# ── Wyjątek i anulowanie ──
 class DownloadCancelled(Exception):
     """Rzucane, gdy użytkownik anuluje bieżące pobieranie."""
 
@@ -130,252 +133,7 @@ def _check_cancelled():
         raise DownloadCancelled("Anulowano przez użytkownika.")
 
 
-def _no_window_kwargs():
-    if sys.platform.startswith("win"):
-        return {"creationflags": subprocess.CREATE_NO_WINDOW}
-    return {}
-
-TIMESTAMP_LEADING = re.compile(
-    r"^\s*(?P<time>(?:\d{1,2}:)?\d{2}:\d{2})\s*(?:[-–—:|]?\s*)(?P<title>.+?)\s*$",
-    re.MULTILINE,
-)
-TIMESTAMP_TRAILING = re.compile(
-    r"^\s*(?P<title>.+?)\s*(?:[-–—:|]?\s*)?(?P<time>(?:\d{1,2}:)?\d{2}:\d{2})\s*$",
-    re.MULTILINE,
-)
-
-
-def die(msg, code=1):
-    print(f"BŁĄD: {msg}")
-    sys.exit(code)
-
-
-def _ffmpeg_candidates():
-    """Typowe lokalizacje ffmpeg na Windows, które mogą nie być w PATH."""
-    candidates = [
-        r"C:\ffmpeg\bin\ffmpeg.exe",
-        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
-        r"C:\Program Files (x86)\ffmpeg\bin\ffmpeg.exe",
-    ]
-    # Narzędzia dostarczane przez Hermes (WindowsApps) — wersja może się zmieniać.
-    hermes_base = Path("C:/Program Files/WindowsApps")
-    if hermes_base.exists():
-        for match in hermes_base.glob(
-            "NousResearchInc.HermesAgent_*/app/resources/agent-payload/tools/ffmpeg-*/bin/ffmpeg.exe"
-        ):
-            candidates.append(str(match))
-
-    # Domyślna lokalizacja winget (wersjonowane podfoldery).
-    winget_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
-    if winget_base.exists():
-        # Szukaj ffmpeg.exe w dowolnym podfolderze pakietów winget.
-        for match in winget_base.rglob("ffmpeg.exe"):
-            candidates.append(str(match))
-    return candidates
-
-
-def find_ffmpeg():
-    """Zwraca ścieżkę do ffmpeg.exe lub None, jeśli nie znaleziono."""
-    # 1) Już w PATH
-    which = shutil.which("ffmpeg")
-    if which:
-        return which
-
-    # 2) Typowe lokalizacje na dysku
-    for cand in _ffmpeg_candidates():
-        if Path(cand).exists():
-            return cand
-
-    # 3) Fallback: natywne `where ffmpeg.exe`
-    try:
-        result = subprocess.run(
-            ["where", "ffmpeg.exe"],
-            capture_output=True,
-            text=True,
-            check=False,
-            **_no_window_kwargs(),
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip().splitlines()[0]
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-    return None
-
-
-def ensure_ffmpeg():
-    """Sprawdza dostępność ffmpeg i zwraca ścieżkę do wykonywalnika."""
-    ffmpeg_path = find_ffmpeg()
-    if ffmpeg_path is None:
-        die(
-            "ffmpeg nie został znaleziony w PATH.\n"
-            "Zainstaluj ffmpeg, np. `winget install ffmpeg`, `choco install ffmpeg` "
-            "lub pobierz ze https://ffmpeg.org/download.html i dodaj do PATH."
-        )
-    bindir = str(Path(ffmpeg_path).parent)
-    os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
-    if shutil.which("ffmpeg") is None:
-        print(
-            f"UWAGA: ffmpeg znalezione: {ffmpeg_path}\n"
-            f"Dodano {bindir} do PATH dla tej sesji.\n"
-            f"Aby dodać na stałe: setx PATH \"%PATH%;{bindir}\" (w PowerShell jako administrator)."
-        )
-    return ffmpeg_path
-
-
-def time_to_seconds(t):
-    parts = [int(p) for p in t.split(":")]
-    if len(parts) == 3:
-        return parts[0] * 3600 + parts[1] * 60 + parts[2]
-    return parts[0] * 60 + parts[1]
-
-
-def safe_name(name, max_len=150):
-    name = sanitize_filename(name or "unknown", restricted=True) or "unknown"
-    name = name.strip().strip(" .")
-    return name[:max_len] or "unknown"
-
-
-def build_metadata_args(metadata):
-    """Zwraca listę argumentów ffmpeg -metadata na podstawie dict metadanych."""
-    if not metadata:
-        return []
-    args = []
-    mapping = {
-        "title": "title",
-        "artist": "artist",
-        "album": "album",
-        "genre": "genre",
-        "date": "date",
-        "year": "date",
-        "composer": "composer",
-        "comment": "comment",
-        "track": "track",
-    }
-    for key, ffmpeg_key in mapping.items():
-        val = metadata.get(key)
-        if val is not None and str(val).strip():
-            args += ["-metadata", f"{ffmpeg_key}={val}"]
-    return args
-
-
-def extract_metadata_from_info(info):
-    """Wyciąga dostępne metadane z info_dict yt-dlp i parsuje opis YouTube."""
-    metadata = {}
-    title = info.get("title") or ""
-    description = info.get("description") or ""
-    uploader = info.get("uploader") or ""
-    upload_date = info.get("upload_date") or ""
-    webpage_url = info.get("webpage_url") or ""
-
-    # --- Podstawowe pola z info_dict ---
-    for key in ("title", "artist", "album", "genre", "composer"):
-        val = info.get(key)
-        if val:
-            metadata[key] = val
-
-    # release_year / release_date
-    for key in ("release_year", "release_date"):
-        val = info.get(key)
-        if val:
-            metadata["date"] = str(val)
-            break
-
-    # track number
-    for key in ("track", "track_number", "playlist_index"):
-        val = info.get(key)
-        if val:
-            metadata["track"] = str(val)
-            break
-
-    # --- Automatyczne parsowanie opisu YouTube ---
-    desc_meta = _parse_description_metadata(description)
-    for key, val in desc_meta.items():
-        if key not in metadata or not metadata[key]:
-            metadata[key] = val
-
-    # --- Artysta: fallback z tytułu "Artysta - Tytuł" lub z uploader ---
-    if not metadata.get("artist"):
-        if uploader and uploader.lower() not in ("youtube", "youtube music", "topic"):
-            metadata["artist"] = uploader
-        elif " - " in title:
-            candidate = title.split(" - ", 1)[0].strip()
-            if len(candidate) < 100:
-                metadata["artist"] = candidate
-
-    # --- Rok: fallback z upload_date (YYYYMMDD -> YYYY) ---
-    if not metadata.get("date") and upload_date:
-        try:
-            metadata["date"] = str(int(upload_date[:4]))
-        except (ValueError, IndexError):
-            pass
-
-    # --- Komentarz: opis lub URL źródła ---
-    if not metadata.get("comment"):
-        if description:
-            metadata["comment"] = description[:500].strip()
-        elif webpage_url:
-            metadata["comment"] = f"Source: {webpage_url}"
-
-    return metadata
-
-
-def _parse_description_metadata(description):
-    """Parsuje opis YouTube w poszukiwaniu artysty, albumu, gatunku, roku."""
-    metadata = {}
-    if not description:
-        return metadata
-
-    lines = [line.strip() for line in description.splitlines() if line.strip()]
-
-    # Wzorce klucz-wartość: "Artist: ...", "Album: ...", "Genre: ...", "Year: ...", "Released: ..."
-    kv_patterns = {
-        "artist": r"(?:artist|wykonawca|artysta)\s*[:=]\s*(.+)",
-        "album": r"(?:album|płyta)\s*[:=]\s*(.+)",
-        "genre": r"(?:genre|gatunek|styl)\s*[:=]\s*(.+)",
-        "date": r"(?:year|rok|released|wydany|premiera)\s*[:=]\s*(\d{4})",
-        "comment": r"(?:comment|opis)\s*[:=]\s*(.+)",
-    }
-    for key, pattern in kv_patterns.items():
-        for line in lines:
-            m = re.search(pattern, line, re.IGNORECASE)
-            if m:
-                val = m.group(1).strip().strip('"').strip("'")
-                if val:
-                    metadata[key] = val
-                    break
-
-    # Rok z copyright: "℗ 2024 Label" lub "© 2024"
-    if "date" not in metadata:
-        for line in lines:
-            m = re.search(r"[℗©]\s*(\d{4})", line)
-            if m:
-                metadata["date"] = m.group(1)
-                break
-
-    # Artysta z linii typu "Artysta - Tytuł" jeśli opis zaczyna się od takiej linii
-    if "artist" not in metadata and lines:
-        first_line = lines[0]
-        if " - " in first_line and len(first_line) < 150:
-            candidate = first_line.split(" - ", 1)[0].strip()
-            if len(candidate) < 100:
-                metadata["artist"] = candidate
-
-    return metadata
-
-
-def merge_metadata(info_metadata, user_metadata):
-    """Łączy metadane z yt-dlp z tymi podanymi przez użytkownika (użytkownik ma priorytet)."""
-    merged = dict(info_metadata)
-    for key, val in (user_metadata or {}).items():
-        if val is not None and str(val).strip():
-            merged[key] = val
-    return merged
-
-
-_last_progress = {}
-
-
+# ── yt-dlp haki (patchowane przez testy) ──
 def progress_hook(d):
     """Wyświetla postęp pobierania yt-dlp w konsoli / logach GUI."""
     global _last_item_reported
@@ -413,7 +171,6 @@ def progress_hook(d):
             return
 
         pct = (downloaded / total * 100) if total else 0.0
-        # Drukuj tylko gdy postęp zmienił się co najmniej o 1% lub minęła sekunda.
         if last is not None and abs(pct - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
             return
         _last_progress[key] = (pct, now)
@@ -435,37 +192,25 @@ def postprocessor_hook(d):
     _check_cancelled()
 
 
-def parse_description_timestamps(description):
-    entries = {}
-    for pattern in (TIMESTAMP_LEADING, TIMESTAMP_TRAILING):
-        for m in pattern.finditer(description or ""):
-            t = m.group("time")
-            title = m.group("title").strip()
-            if not title or len(title) < 2:
-                continue
-            try:
-                sec = time_to_seconds(t)
-            except ValueError:
-                continue
-            entries.setdefault(sec, title)
-    return sorted(entries.items())
-
-
-def download_thumbnail(info, out_dir, ffmpeg_path=None):
-    """Pobiera miniaturę (okładkę) z YouTube i zwraca ścieżkę do pliku lub None."""
-    thumb_url = info.get("thumbnail")
-    if not thumb_url:
-        return None
-    video_id = info.get("id") or "cover"
-    out_path = out_dir / f"cover_{video_id}.jpg"
-    try:
-        req = urllib.request.Request(thumb_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = resp.read()
-        out_path.write_bytes(data)
-        return out_path
-    except (urllib.error.URLError, OSError):
-        return None
+# ── FFmpeg i pliki ──
+def ensure_ffmpeg():
+    """Sprawdza dostępność ffmpeg i zwraca ścieżkę do wykonywalnika."""
+    ffmpeg_path = find_ffmpeg()
+    if ffmpeg_path is None:
+        die(
+            "ffmpeg nie został znaleziony w PATH.\n"
+            "Zainstaluj ffmpeg, np. `winget install ffmpeg`, `choco install ffmpeg` "
+            "lub pobierz ze https://ffmpeg.org/download.html i dodaj do PATH."
+        )
+    bindir = str(Path(ffmpeg_path).parent)
+    os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+    if shutil.which("ffmpeg") is None:
+        print(
+            f"UWAGA: ffmpeg znalezione: {ffmpeg_path}\n"
+            f"Dodano {bindir} do PATH dla tej sesji.\n"
+            f"Aby dodać na stałe: setx PATH \"%PATH%;{bindir}\" (w PowerShell jako administrator)."
+        )
+    return ffmpeg_path
 
 
 def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False, metadata=None):
@@ -592,159 +337,7 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=N
         subprocess.run(cmd, check=True, **_no_window_kwargs())
 
 
-class _YdlLogger:
-    """Przekazuje ostrzeżenia i błędy yt-dlp na wyjście, wyciszając szum debug."""
-
-    def debug(self, msg):
-        pass
-
-    def warning(self, msg):
-        print(f"UWAGA: {msg}", flush=True)
-
-    def error(self, msg):
-        print(f"BŁĄD yt-dlp: {msg}", flush=True)
-
-
-def is_youtube_mix_with_video(url):
-    """Zwraca True, jeśli URL wskazuje na konkretny film w automatycznym Mixie (list=RD...)."""
-    try:
-        query = parse_qs(urlparse(url).query)
-    except ValueError:
-        return False
-    video_ids = query.get("v", [])
-    list_ids = query.get("list", [])
-    return bool(video_ids and any(lid.startswith("RD") for lid in list_ids))
-
-
-def is_spotify_url(url):
-    """Zwraca True, jeśli URL należy do Spotify (link HTTP lub URI spotify:)."""
-    raw = (url or "").strip()
-    if raw.lower().startswith("spotify:"):
-        return True
-    try:
-        host = urlparse(raw).netloc.lower()
-    except ValueError:
-        return False
-    return host in {"open.spotify.com", "play.spotify.com", "spotify.link"}
-
-
-def is_twitch_url(url):
-    """Zwraca True, jeśli URL należy do Twitcha (VOD, klip, transmisja live lub kolekcja)."""
-    try:
-        host = urlparse((url or "").strip()).netloc.lower()
-    except ValueError:
-        return False
-    return host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}
-
-
-def _format_download_error(url, err):
-    """Zwraca czytelny komunikat błędu dla yt_dlp.utils.DownloadError."""
-    msg = str(err)
-    low = msg.lower()
-    if is_twitch_url(url) and any(
-        token in low for token in ("subscriber-only", "sub-only", "only available to subscribers")
-    ):
-        return (
-            "Ten materiał na Twitchu jest dostępny tylko dla subskrybentów (sub-only) "
-            "i nie można go pobrać bez autoryzacji."
-        )
-    return msg
-
-
-def get_spotify_resource_type(url):
-    """Rozpoznaje typ zasobu Spotify ('track', 'playlist', 'album', 'artist', 'unknown')."""
-    raw = (url or "").strip()
-    if raw.lower().startswith("spotify:"):
-        parts = raw.split(":")
-        return parts[1].lower() if len(parts) >= 2 else "unknown"
-    try:
-        parts = [p for p in urlparse(raw).path.split("/") if p]
-    except ValueError:
-        return "unknown"
-    # Pomija ewentualny prefiks językowy np. /intl-pl/track/...
-    for part in parts:
-        low = part.lower()
-        if low in {"track", "playlist", "album", "artist", "episode", "show"}:
-            return low
-    return "unknown"
-
-
-def find_spotdl_command():
-    """Zwraca komendę uruchomienia spotdl, jeśli jest dostępny, lub None."""
-    if shutil.which("spotdl") is not None:
-        return ["spotdl"]
-    if importlib.util.find_spec("spotdl") is not None:
-        return [sys.executable, "-m", "spotdl"]
-    return None
-
-
-def parse_spotify_track_html(page_html):
-    """Wyciąga (artist, title) z kodu HTML strony utworu Spotify."""
-    title = ""
-    artist = ""
-
-    og_title_match = re.search(
-        r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\'](.*?)["\']',
-        page_html,
-        re.IGNORECASE,
-    )
-    if og_title_match:
-        title = html_lib.unescape(og_title_match.group(1)).strip()
-
-    og_desc_match = re.search(
-        r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\'](.*?)["\']',
-        page_html,
-        re.IGNORECASE,
-    )
-    if og_desc_match:
-        desc = html_lib.unescape(og_desc_match.group(1)).strip()
-        if "·" in desc:
-            artist = desc.split("·", 1)[0].strip()
-
-    if not title or not artist:
-        html_title_match = re.search(r"<title>(.*?)</title>", page_html, re.IGNORECASE | re.DOTALL)
-        if html_title_match:
-            raw_title = html_lib.unescape(html_title_match.group(1)).strip()
-            raw_title = re.sub(r"\s*\|\s*Spotify\s*$", "", raw_title, flags=re.IGNORECASE)
-            by_match = re.match(r"^(?P<title>.+?)\s+-\s+.*?\bby\s+(?P<artist>.+)$", raw_title, re.IGNORECASE)
-            if by_match:
-                title = title or by_match.group("title").strip()
-                artist = artist or by_match.group("artist").strip()
-            elif not title:
-                title = raw_title
-
-    return artist, title
-
-
-def fetch_spotify_track_metadata(url):
-    """Pobiera (artist, title, resolved_url) dla pojedynczego utworu Spotify."""
-    headers = {"User-Agent": "Mozilla/5.0"}
-    req = urllib.request.Request(url, headers=headers)
-    resolved_url = url
-    artist = ""
-    title = ""
-
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            resolved_url = resp.geturl() or url
-            page_html = resp.read().decode("utf-8", errors="replace")
-        artist, title = parse_spotify_track_html(page_html)
-    except (urllib.error.URLError, OSError):
-        pass
-
-    if not title:
-        oembed_url = "https://open.spotify.com/oembed?url=" + urllib.parse.quote(resolved_url, safe="")
-        try:
-            oembed_req = urllib.request.Request(oembed_url, headers=headers)
-            with urllib.request.urlopen(oembed_req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            title = (data.get("title") or "").strip()
-        except (urllib.error.URLError, OSError, json.JSONDecodeError):
-            pass
-
-    return artist, title, resolved_url
-
-
+# ── Spotify (wywoływane przez handle_spotify w tym module) ──
 def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     """Pobiera zasób Spotify za pomocą zewnętrznego narzędzia spotdl."""
     print(f"Spotify: uruchamiam spotdl dla {url}", flush=True)
@@ -777,40 +370,6 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, **extra):
-    """Buduje opcje yt_dlp.YoutubeDL dla wybranego formatu ('mp3' lub 'mp4')."""
-    opts = {
-        "outtmpl": outtmpl,
-        "quiet": True,
-        "no_warnings": False,
-        "logger": _YdlLogger(),
-        "progress_hooks": [progress_hook],
-        "postprocessor_hooks": [postprocessor_hook],
-    }
-    if proxy:
-        opts["proxy"] = proxy
-    if user_agent:
-        opts["http_headers"] = {"User-Agent": user_agent}
-    if media_format == "mp4":
-        opts["format"] = "bestvideo+bestaudio/best"
-        opts["merge_output_format"] = "mp4"
-    else:
-        opts["format"] = "bestaudio/best"
-        postprocessors = [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": "0",
-        }]
-        if embed_thumbnail:
-            opts["writethumbnail"] = True
-            postprocessors.append({"key": "EmbedThumbnail"})
-        opts["postprocessors"] = postprocessors
-    if ffmpeg_path:
-        opts["ffmpeg_location"] = ffmpeg_path
-    opts.update(extra)
-    return opts
-
-
 def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None):
     """Pobiera pojedynczy utwór Spotify przez wyszukanie na YouTube (bez spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
@@ -840,7 +399,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
-    except yt_dlp.utils.DownloadError as e:
+    except DownloadError as e:
         die(f"Nie udało się pobrać utworu '{query}' z YouTube: {e}")
     label = "MP4" if media_format == "mp4" else "MP3"
     print(f"Gotowe: zapisano utwór ze Spotify jako {label} w {out_root}", flush=True)
@@ -868,6 +427,7 @@ def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata
     )
 
 
+# ── yt-dlp options ──
 def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None):
     opts = {
         "format": "bestaudio/best",
@@ -1197,12 +757,12 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
 
     if cancelled:
         raise DownloadCancelled("Zatrzymano nagrywanie transmisji na żywo.")
-
     if proc.returncode not in (0, None):
         die(f"ffmpeg zakończył nagrywanie LIVE z kodem błędu {proc.returncode}.")
     return True
 
 
+# ── Obsługa pojedynczego filmu / playlisty / Spotify ──
 def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
@@ -1338,6 +898,7 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
+# ── Główna logika pobierania ──
 def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False):
     """Główna logika pobierania — używana zarówno przez CLI, jak i wbudowana w GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
@@ -1497,6 +1058,12 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         _last_item_reported = None
 
 
+# ── CLI ──
+def die(msg, code=1):
+    print(f"BŁĄD: {msg}")
+    sys.exit(code)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Pobiera audio (MP3) lub wideo (MP4) ze wszystkich serwisów obsługiwanych przez yt-dlp (YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych)."
@@ -1586,7 +1153,7 @@ def main():
     mode_group.add_argument(
         "--retag",
         default=None,
-        help="Shcieżka do istniejącego pliku MP3/MP4 do ponownego tagowania metadanymi (bez pobierania)",
+        help="Ścieżka do istniejącego pliku MP3/MP4 do ponownego tagowania metadanymi (bez pobierania)",
     )
     mode_group.add_argument(
         "--skip-existing",

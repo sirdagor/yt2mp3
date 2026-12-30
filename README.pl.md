@@ -41,7 +41,18 @@ Narzędzie desktopowe do pobierania dźwięku i wideo z **dowolnego serwisu obs�
 
 ```
 C:\AI\mp3\
-├── yt2mp3.py          # Backend CLI (yt-dlp + ffmpeg + obsługa Spotify)
+├── yt2mp3/            # Backend pakiet (yt-dlp + ffmpeg + obsługa Spotify)
+│   ├── __init__.py    # Główny punkt wejścia — orquestracja + re-eksporty publicznego API
+│   ├── __main__.py    # Pozwala na `python -m yt2mp3`
+│   ├── metadata.py    # Pure: safe_name, time_to_seconds, extract_metadata_from_info,
+│   │                   #    parse_description_timestamps, build_metadata_args, merge_metadata
+│   ├── history.py     # Pure: DEFAULT_OUT, TEMP_SUBDIR, USER_AGENTS, rotate_user_agent, is_duplicate
+│   ├── ffmpeg_utils.py # Pure: find_ffmpeg, download_thumbnail, _no_window_kwargs
+│   ├── spotify_utils.py # Pure: is_spotify_url, is_twitch_url, is_youtube_mix_with_video,
+│   │                    #    get_spotify_resource_type, find_spotdl_command,
+│   │                    #    parse_spotify_track_html, fetch_spotify_track_metadata,
+│   │                    #    _format_download_error
+│   └── yt_dlp_utils.py # Pure: _build_ydl_opts, _YdlLogger
 ├── yt2mp3_gui.py      # Nowoczesna aplikacja GUI (tkinter/ttk, wbudowany yt2mp3)
 ├── yt2mp3_gui.spec    # Konfiguracja budowania PyInstaller
 ├── yt2mp3_config.json # Automatycznie generowane: pamięta folder i tryb linku
