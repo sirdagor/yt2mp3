@@ -191,12 +191,13 @@ def parse_description_timestamps(description):
     return sorted(entries.items())
 
 
-def cut_with_ffmpeg(full_path, segments, out_dir):
+def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None):
     total = len(segments)
+    ffmpeg_bin = ffmpeg_path or "ffmpeg"
     for i, (start, title) in enumerate(segments):
         out_name = f"{i + 1:02d} - {safe_name(title)}.mp3"
         out_path = out_dir / out_name
-        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+        cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
         cmd += ["-ss", str(start)]
         if i + 1 < total:
             cmd += ["-to", str(segments[i + 1][0])]
@@ -369,7 +370,7 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def download_spotify_track_fallback(url, out_root):
+def download_spotify_track_fallback(url, out_root, ffmpeg_path=None):
     """Pobiera pojedynczy utwór Spotify przez wyszukanie na YouTube (bez spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
     artist, title, resolved_url = fetch_spotify_track_metadata(url)
@@ -400,6 +401,8 @@ def download_spotify_track_fallback(url, out_root):
         "noplaylist": True,
         "progress_hooks": [progress_hook],
     }
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = ffmpeg_path
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
@@ -408,7 +411,7 @@ def download_spotify_track_fallback(url, out_root):
     print(f"Gotowe: zapisano utwór ze Spotify jako MP3 w {out_root}", flush=True)
 
 
-def handle_spotify(url, out_root):
+def handle_spotify(url, out_root, ffmpeg_path=None):
     """Hybrydowa obsługa linków Spotify: spotdl (jeśli dostępny) lub fallback ytsearch1."""
     spotdl_cmd = find_spotdl_command()
     if spotdl_cmd:
@@ -425,7 +428,7 @@ def handle_spotify(url, out_root):
     download_spotify_track_fallback(url, out_root)
 
 
-def download_single_audio(url, out_tmpl, extra=None):
+def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
     opts = {
         "format": "bestaudio/best",
         "outtmpl": out_tmpl,
@@ -437,12 +440,14 @@ def download_single_audio(url, out_tmpl, extra=None):
     }
     if extra:
         opts.update(extra)
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = ffmpeg_path
     opts["progress_hooks"] = [progress_hook]
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
 
 
-def handle_single_video(url, info, out_root):
+def handle_single_video(url, info, out_root, ffmpeg_path=None):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
@@ -465,6 +470,8 @@ def handle_single_video(url, info, out_root):
             "noplaylist": True,
             "progress_hooks": [progress_hook],
         }
+        if ffmpeg_path:
+            opts["ffmpeg_location"] = ffmpeg_path
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         print(f"Gotowe: rozdziały zapisano do {movie_dir}")
@@ -479,7 +486,7 @@ def handle_single_video(url, info, out_root):
 
         video_id = info.get("id") or "audio"
         tmpl = str(tmp_root / f"full_{video_id}.%(ext)s")
-        download_single_audio(url, tmpl)
+        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path)
 
         candidates = list(tmp_root.glob(f"full_{video_id}.*"))
         if not candidates:
@@ -487,7 +494,7 @@ def handle_single_video(url, info, out_root):
         full_path = candidates[0]
 
         try:
-            cut_with_ffmpeg(full_path, segments, movie_dir)
+            cut_with_ffmpeg(full_path, segments, movie_dir, ffmpeg_path=ffmpeg_path)
         finally:
             try:
                 full_path.unlink(missing_ok=True)
@@ -509,12 +516,14 @@ def handle_single_video(url, info, out_root):
             "noplaylist": True,
             "progress_hooks": [progress_hook],
         }
+        if ffmpeg_path:
+            opts["ffmpeg_location"] = ffmpeg_path
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         print(f"Gotowe: pojedynczy plik MP3 zapisano w {out_root}")
 
 
-def handle_playlist(url, info, out_root):
+def handle_playlist(url, info, out_root, ffmpeg_path=None):
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
     count = info.get("playlist_count") or len(entries)
@@ -538,6 +547,8 @@ def handle_playlist(url, info, out_root):
         "logger": _YdlLogger(),
         "progress_hooks": [progress_hook],
     }
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = ffmpeg_path
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
@@ -579,7 +590,7 @@ def main():
         die(f"Nie można utworzyć katalogu {out_root}: {e}")
 
     if is_spotify_url(url):
-        handle_spotify(url, out_root)
+        handle_spotify(url, out_root, ffmpeg_path)
         return
 
     noplaylist = args.no_playlist
@@ -611,9 +622,9 @@ def main():
         die("Nie udało się pobrać metadanych (niedostępny film lub nieprawidłowy URL).")
 
     if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-        handle_playlist(url, info, out_root)
+        handle_playlist(url, info, out_root, ffmpeg_path)
     else:
-        handle_single_video(url, info, out_root)
+        handle_single_video(url, info, out_root, ffmpeg_path)
 
 
 if __name__ == "__main__":
