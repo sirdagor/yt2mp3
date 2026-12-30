@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Unit tests for yt2mp3.py backend logic.
+
+Run:
+    python -m unittest tests.unit_tests
+    # or
+    python -m pytest tests/
+"""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+# Make sure the package root (C:\AI\mp3) is on sys.path so yt2mp3 can be imported.
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(TESTS_DIR)
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+# ---------------------------------------------------------------------------
+# Stub yt_dlp before importing yt2mp3 so tests can run without the real lib.
+# ---------------------------------------------------------------------------
+class _FakeYTDLPUtils:
+    @staticmethod
+    def sanitize_filename(name, restricted=False):
+        if not name:
+            return "unknown"
+        # Minimal stand-in: drop characters that are invalid on Windows.
+        import re as _re
+        name = _re.sub(r'[<>:"/\\|?*]', "_", name).strip().strip(" .")
+        return name or "unknown"
+
+
+class _FakeYTDLP:
+    class YoutubeDL:
+        def __init__(self, opts=None):
+            self.opts = opts or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def download(self, urls):
+            pass
+
+        def extract_info(self, url, download=False):
+            return None
+
+
+sys.modules["yt_dlp"] = _FakeYTDLP()
+sys.modules["yt_dlp.utils"] = _FakeYTDLPUtils()
+
+from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
+    _YdlLogger,
+    get_spotify_resource_type,
+    handle_spotify,
+    is_spotify_url,
+    is_youtube_mix_with_video,
+    parse_description_timestamps,
+    parse_spotify_track_html,
+    safe_name,
+    time_to_seconds,
+)
+from yt2mp3_gui import (  # noqa: E402
+    build_cli_command,
+    classify_log_tag,
+    load_config,
+    parse_progress_line,
+    save_config,
+)
+
+
+class TestTimeToSeconds(unittest.TestCase):
+    def test_mm_ss(self):
+        self.assertEqual(time_to_seconds("00:30"), 30)
+        self.assertEqual(time_to_seconds("10:05"), 605)
+        self.assertEqual(time_to_seconds("60:00"), 3600)
+
+    def test_hh_mm_ss(self):
+        self.assertEqual(time_to_seconds("01:12:30"), 4350)
+        self.assertEqual(time_to_seconds("00:00:05"), 5)
+        self.assertEqual(time_to_seconds("10:00:00"), 36000)
+
+    def test_single_digit_minutes(self):
+        self.assertEqual(time_to_seconds("5:07"), 307)
+
+
+class TestSafeName(unittest.TestCase):
+    def test_plain_text(self):
+        self.assertEqual(safe_name("Moja Piosenka"), "Moja Piosenka")
+
+    def test_windows_invalid_chars(self):
+        self.assertEqual(
+            safe_name('ab<>:"|?*cd'),
+            "ab_______cd",
+        )
+
+    def test_leading_trailing_spaces_and_dots(self):
+        self.assertEqual(safe_name("  .Spacje.  "), "Spacje")
+
+    def test_empty_and_none(self):
+        self.assertEqual(safe_name(""), "unknown")
+        self.assertEqual(safe_name(None), "unknown")
+
+    def test_truncation(self):
+        long_name = "a" * 300
+        result = safe_name(long_name)
+        self.assertEqual(len(result), 150)
+        self.assertTrue(result.startswith("a" * 150))
+
+
+class TestParseDescriptionTimestamps(unittest.TestCase):
+    def test_leading_timestamps_mm_ss(self):
+        desc = "00:30 Intro\n01:00 Utwor X\n02:15:30 Utwor Y"
+        entries = parse_description_timestamps(desc)
+        self.assertEqual(entries, [(30, "Intro"), (60, "Utwor X"), (8130, "Utwor Y")])
+
+    def test_trailing_timestamps(self):
+        desc = "Intro 00:30\nUtwor X 01:00"
+        entries = parse_description_timestamps(desc)
+        self.assertEqual(entries, [(30, "Intro"), (60, "Utwor X")])
+
+    def test_mixed_separators(self):
+        desc = "00:30 - Intro\nUtwor X — 01:00\n02:00|Utwor Y"
+        entries = parse_description_timestamps(desc)
+        titles = {t for _, t in entries}
+        self.assertIn("Intro", titles)
+        self.assertIn("Utwor X", titles)
+        self.assertIn("Utwor Y", titles)
+
+    def test_empty_description(self):
+        self.assertEqual(parse_description_timestamps(""), [])
+        self.assertEqual(parse_description_timestamps(None), [])
+
+    def test_no_timestamps(self):
+        self.assertEqual(
+            parse_description_timestamps("To jest zwykły opis bez czasów"),
+            [],
+        )
+
+    def test_sorted_by_time(self):
+        desc = "02:00 Późny\n00:10 Wczesny\n01:00 Środkowy"
+        entries = parse_description_timestamps(desc)
+        times = [t for t, _ in entries]
+        self.assertEqual(times, sorted(times))
+
+
+class TestCLIFlowWithMocks(unittest.TestCase):
+    """Smoke-test the orchestration functions with mocked yt-dlp/ffmpeg."""
+
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_single_video_no_chapters_no_timestamps(self, mock_yt_dlp):
+        from yt2mp3 import handle_single_video
+
+        info = {
+            "title": "Test Piosenka",
+            "id": "abc123",
+            "chapters": [],
+            "description": "Zwykły opis bez czasów",
+        }
+
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with patch("yt2mp3.Path.mkdir"):
+            handle_single_video("https://youtube.com/watch?v=abc123", info, Path("/tmp/out"))
+
+        mock_yt_dlp.YoutubeDL.assert_called_once()
+        mock_ydl_instance.download.assert_called_once_with(["https://youtube.com/watch?v=abc123"])
+
+    @patch("yt2mp3.subprocess.run")
+    def test_cut_with_ffmpeg_calls_ffmpeg(self, mock_run):
+        from yt2mp3 import cut_with_ffmpeg
+        from pathlib import Path
+
+        segments = [
+            (0, "Intro"),
+            (30, "Utwor 1"),
+            (90, "Utwor 2"),
+        ]
+        full_path = Path("/tmp/full_audio.mp3")
+        out_dir = Path("/tmp/out")
+
+        with patch.object(Path, "mkdir"), patch.object(Path, "glob", return_value=[full_path]):
+            cut_with_ffmpeg(full_path, segments, out_dir)
+
+        # ffmpeg should be invoked once per segment.
+        self.assertEqual(mock_run.call_count, 3)
+
+
+class TestYouTubeMixDetection(unittest.TestCase):
+    def test_mix_with_video_returns_true(self):
+        url = "https://www.youtube.com/watch?v=gRa3MPLLR7Q&list=RDlC7diQ6F904&index=2"
+        self.assertTrue(is_youtube_mix_with_video(url))
+
+    def test_regular_playlist_with_video_returns_false(self):
+        url = "https://www.youtube.com/watch?v=jDGDgayZpko&list=PLQdJdWf6gE2Y"
+        self.assertFalse(is_youtube_mix_with_video(url))
+
+    def test_single_video_returns_false(self):
+        url = "https://www.youtube.com/watch?v=gRa3MPLLR7Q"
+        self.assertFalse(is_youtube_mix_with_video(url))
+
+    def test_mix_without_video_returns_false(self):
+        url = "https://www.youtube.com/playlist?list=RDlC7diQ6F904"
+        self.assertFalse(is_youtube_mix_with_video(url))
+
+
+class TestPlaylistAndChaptersFlow(unittest.TestCase):
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_playlist_downloads_to_playlist_dir(self, mock_yt_dlp):
+        from yt2mp3 import handle_playlist
+
+        info = {
+            "_type": "playlist",
+            "title": "Moja Playlista",
+            "playlist_count": 2,
+            "entries": [{"id": "1"}, {"id": "2"}],
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with patch("yt2mp3.Path.mkdir"):
+            handle_playlist("https://youtube.com/playlist?list=PL123", info, Path("/tmp/out"))
+
+        opts = mock_yt_dlp.YoutubeDL.call_args[0][0]
+        self.assertFalse(opts["noplaylist"])
+        self.assertFalse(opts["no_warnings"])
+        mock_ydl_instance.download.assert_called_once_with(["https://youtube.com/playlist?list=PL123"])
+
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_single_video_with_chapters(self, mock_yt_dlp):
+        from yt2mp3 import handle_single_video
+
+        info = {
+            "title": "Album z rozdziałami",
+            "id": "vid1",
+            "chapters": [{"title": "Part 1", "start_time": 0, "end_time": 60}],
+            "description": "",
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with patch("yt2mp3.Path.mkdir"):
+            handle_single_video("https://youtube.com/watch?v=vid1", info, Path("/tmp/out"))
+
+        opts = mock_yt_dlp.YoutubeDL.call_args[0][0]
+        self.assertTrue(opts["split_chapters"])
+        self.assertTrue(opts["noplaylist"])
+        mock_ydl_instance.download.assert_called_once()
+
+    @patch("yt2mp3.cut_with_ffmpeg")
+    @patch("yt2mp3.download_single_audio")
+    def test_handle_single_video_with_description_timestamps(self, mock_dl, mock_cut):
+        from yt2mp3 import handle_single_video
+
+        info = {
+            "title": "Mix w opisie",
+            "id": "vid2",
+            "chapters": [],
+            "description": "00:00 Intro\n01:30 Track 2",
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            tmp_file = out_root / ".tmp" / "full_vid2.webm"
+
+            def fake_download(url, tmpl):
+                tmp_file.parent.mkdir(parents=True, exist_ok=True)
+                tmp_file.write_bytes(b"audio")
+
+            mock_dl.side_effect = fake_download
+            handle_single_video("https://youtube.com/watch?v=vid2", info, out_root)
+
+            mock_cut.assert_called_once()
+            self.assertFalse(tmp_file.exists())
+
+    def test_ydl_logger_outputs_warning_and_error(self):
+        logger = _YdlLogger()
+        with patch("builtins.print") as mock_print:
+            logger.debug("szum")
+            mock_print.assert_not_called()
+            logger.warning("ostrzeżenie")
+            logger.error("błąd")
+            self.assertEqual(mock_print.call_count, 2)
+
+
+class TestGuiHelpers(unittest.TestCase):
+    def test_parse_progress_line_valid(self):
+        line = "[download]  45.2% of 12.34MiB at 1.23MiB/s ETA 00:15  song.webm"
+        parsed = parse_progress_line(line)
+        self.assertIsNotNone(parsed)
+        self.assertAlmostEqual(parsed["pct"], 45.2)
+        self.assertEqual(parsed["total"], "12.34MiB")
+        self.assertEqual(parsed["speed"], "1.23MiB/s")
+        self.assertEqual(parsed["eta"], "00:15")
+        self.assertEqual(parsed["file"], "song.webm")
+
+    def test_parse_progress_line_non_progress(self):
+        self.assertIsNone(parse_progress_line("[download] Zakończono pobieranie: song.webm"))
+        self.assertIsNone(parse_progress_line("Analizuję URL: https://youtube.com/..."))
+
+    def test_build_cli_command_modes(self):
+        auto_cmd = build_cli_command("yt2mp3.py", "https://u", "D:\\mp3", "auto", python_exe="py")
+        self.assertEqual(auto_cmd, ["py", "yt2mp3.py", "https://u", "--out", "D:\\mp3"])
+
+        single_cmd = build_cli_command("yt2mp3.py", "https://u", "D:\\mp3", "single", python_exe="py")
+        self.assertEqual(single_cmd[-1], "--no-playlist")
+
+        pl_cmd = build_cli_command("yt2mp3.py", "https://u", "D:\\mp3", "playlist", python_exe="py")
+        self.assertEqual(pl_cmd[-1], "--playlist")
+
+    def test_config_roundtrip_and_invalid_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = Path(tmpdir) / "cfg.json"
+            save_config(cfg_path, {"output_folder": "D:\\Muzyka", "playlist_mode": "single"})
+            loaded = load_config(cfg_path)
+            self.assertEqual(loaded["output_folder"], "D:\\Muzyka")
+            self.assertEqual(loaded["playlist_mode"], "single")
+
+            cfg_path.write_text("{broken json", encoding="utf-8")
+            self.assertEqual(load_config(cfg_path), {})
+
+    def test_classify_log_tag(self):
+        self.assertEqual(classify_log_tag("BŁĄD: brak url"), "error")
+        self.assertEqual(classify_log_tag("UWAGA: ostrzeżenie"), "warning")
+        self.assertEqual(classify_log_tag("Gotowe: zapisano"), "success")
+        self.assertEqual(classify_log_tag("Analizuję URL: ..."), "info")
+        self.assertEqual(classify_log_tag("Spotify: uruchamiam spotdl"), "info")
+        self.assertEqual(classify_log_tag("zwykła linia"), "normal")
+
+
+class TestSpotifySupport(unittest.TestCase):
+    def test_is_spotify_url(self):
+        self.assertTrue(is_spotify_url("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"))
+        self.assertTrue(is_spotify_url("https://spotify.link/abc123"))
+        self.assertTrue(is_spotify_url("spotify:track:4cOdK2wGLETKBW3PvgPWqT"))
+        self.assertFalse(is_spotify_url("https://www.youtube.com/watch?v=gRa3MPLLR7Q"))
+
+    def test_get_spotify_resource_type(self):
+        self.assertEqual(get_spotify_resource_type("https://open.spotify.com/track/123"), "track")
+        self.assertEqual(get_spotify_resource_type("https://open.spotify.com/intl-pl/track/123"), "track")
+        self.assertEqual(get_spotify_resource_type("https://open.spotify.com/playlist/456"), "playlist")
+        self.assertEqual(get_spotify_resource_type("https://open.spotify.com/album/789"), "album")
+        self.assertEqual(get_spotify_resource_type("spotify:playlist:456"), "playlist")
+
+    def test_parse_spotify_track_html_og_tags(self):
+        html = (
+            '<meta property="og:title" content="Never Gonna Give You Up" />'
+            '<meta property="og:description" content="Rick Astley · Whenever You Need Somebody · Song · 1987" />'
+        )
+        artist, title = parse_spotify_track_html(html)
+        self.assertEqual(artist, "Rick Astley")
+        self.assertEqual(title, "Never Gonna Give You Up")
+
+    def test_parse_spotify_track_html_title_fallback(self):
+        html = "<title>Numb - Song by Linkin Park | Spotify</title>"
+        artist, title = parse_spotify_track_html(html)
+        self.assertEqual(artist, "Linkin Park")
+        self.assertEqual(title, "Numb")
+
+    @patch("yt2mp3.download_spotify_with_spotdl")
+    @patch("yt2mp3.find_spotdl_command", return_value=["spotdl"])
+    def test_handle_spotify_prefers_spotdl_when_available(self, _mock_find, mock_dl):
+        handle_spotify("https://open.spotify.com/playlist/abc", Path("/tmp/out"))
+        mock_dl.assert_called_once_with("https://open.spotify.com/playlist/abc", Path("/tmp/out"), ["spotdl"])
+
+    @patch("yt2mp3.yt_dlp")
+    @patch("yt2mp3.fetch_spotify_track_metadata", return_value=("Rick Astley", "Never Gonna Give You Up", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"))
+    @patch("yt2mp3.find_spotdl_command", return_value=None)
+    def test_handle_spotify_track_fallback_uses_ytsearch(self, _mock_find, _mock_meta, mock_yt_dlp):
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        handle_spotify("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", Path("/tmp/out"))
+        mock_ydl_instance.download.assert_called_once_with(["ytsearch1:Rick Astley - Never Gonna Give You Up"])
+
+    @patch("yt2mp3.find_spotdl_command", return_value=None)
+    def test_handle_spotify_playlist_without_spotdl_exits(self, _mock_find):
+        with self.assertRaises(SystemExit) as ctx:
+            handle_spotify("https://open.spotify.com/playlist/abc", Path("/tmp/out"))
+        self.assertEqual(ctx.exception.code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
