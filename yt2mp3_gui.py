@@ -129,6 +129,16 @@ TRANSLATIONS = {
         "meta_genre": "Genre",
         "meta_year": "Year",
         "meta_comment": "Comment",
+        "proxy_label": "Proxy",
+        "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
+        "user_agent_label": "User-Agent",
+        "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
+        "skip_existing": "Pomiń istniejące pliki",
+        "retag": "Retaguj istniejący plik",
+        "history_tab": "Historia",
+        "history_empty": "Brak historii pobrań",
+        "history_clear": "Wyczyść historię",
+        "history_export": "Eksportuj CSV",
     },
     "es": {
         "app_title": "YT2MP3 — Descargar audio/video de cualquier servicio (yt-dlp)",
@@ -179,6 +189,16 @@ TRANSLATIONS = {
         "meta_genre": "Género",
         "meta_year": "Año",
         "meta_comment": "Comentario",
+        "proxy_label": "Proxy",
+        "proxy_help": "Servidor proxy (ej. http://127.0.0.1:8080)",
+        "user_agent_label": "User-Agent",
+        "user_agent_help": "User-Agent personalizado (vacío = rotación)",
+        "skip_existing": "Omitir archivos existentes",
+        "retag": "Retaggear archivo existente",
+        "history_tab": "Historial",
+        "history_empty": "Sin historial de descargas",
+        "history_clear": "Limpiar historial",
+        "history_export": "Exportar CSV",
     },
     "pl": {
         "app_title": "YT2MP3 — Pobieranie audio/wideo z dowolnego serwisu (yt-dlp)",
@@ -229,6 +249,16 @@ TRANSLATIONS = {
         "meta_genre": "Gatunek",
         "meta_year": "Rok",
         "meta_comment": "Komentarz",
+        "proxy_label": "Proxy",
+        "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
+        "user_agent_label": "User-Agent",
+        "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
+        "skip_existing": "Pomiń istniejące pliki",
+        "retag": "Retaguj istniejący plik",
+        "history_tab": "Historia",
+        "history_empty": "Brak historii pobrań",
+        "history_clear": "Wyczyść historię",
+        "history_export": "Eksportuj CSV",
     },
 }
 
@@ -670,6 +700,7 @@ class Yt2Mp3Gui:
         options_row.pack(fill="x", pady=(6, 0))
         self.embed_thumbnail_var = tk.BooleanVar(value=self.config.get("embed_thumbnail", True))
         self.normalize_var = tk.BooleanVar(value=self.config.get("normalize", False))
+        self.skip_existing_var = tk.BooleanVar(value=self.config.get("skip_existing", False))
         ttk.Checkbutton(
             options_row,
             text=t("opt_cover", self.lang),
@@ -682,6 +713,22 @@ class Yt2Mp3Gui:
             variable=self.normalize_var,
             style="Modern.TCheckbutton",
         ).pack(side="left")
+        ttk.Checkbutton(
+            options_row,
+            text=t("skip_existing", self.lang),
+            variable=self.skip_existing_var,
+            style="Modern.TCheckbutton",
+        ).pack(side="left", padx=(16, 0))
+
+        # Pola proxy i user-agent
+        proxy_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        proxy_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(proxy_row, text=t("proxy_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(0, 4))
+        self.proxy_var = tk.StringVar(value=self.config.get("proxy", ""))
+        ttk.Entry(proxy_row, textvariable=self.proxy_var, style="Modern.TEntry", width=25).pack(side="left", padx=(0, 10))
+        ttk.Label(proxy_row, text=t("user_agent_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(10, 4))
+        self.user_agent_var = tk.StringVar(value=self.config.get("user_agent", ""))
+        ttk.Entry(proxy_row, textvariable=self.user_agent_var, style="Modern.TEntry", width=25).pack(side="left")
 
         # Pola metadanych
         meta_row = ttk.Frame(url_inner, style="CardInner.TFrame")
@@ -801,6 +848,45 @@ class Yt2Mp3Gui:
         self.log.tag_config("warning", foreground=PALETTE["warning"])
         self.log.tag_config("error", foreground=PALETTE["error"])
 
+        # Zakładka historii pobrań
+        hist_card, hist_inner = self._make_card(container)
+        hist_card.pack(fill="x", pady=(0, 12))
+
+        ttk.Label(hist_inner, text=t("history_tab", self.lang), style="CardTitle.TLabel").pack(anchor="w")
+        hist_row = ttk.Frame(hist_inner, style="CardInner.TFrame")
+        hist_row.pack(fill="both", expand=True, pady=(6, 0))
+
+        hist_frame = ttk.Frame(hist_row, style="CardInner.TFrame")
+        hist_frame.pack(side="left", fill="both", expand=True)
+
+        mono_font = ("Consolas", 9) if sys.platform.startswith("win") else ("TkFixedFont", 9)
+        self.hist_log = tk.Text(
+            hist_frame,
+            height=6,
+            wrap="word",
+            state="disabled",
+            bg=PALETTE["input_bg"],
+            fg=PALETTE["fg"],
+            insertbackground=PALETTE["info"],
+            relief="flat",
+            padx=8,
+            pady=6,
+            font=mono_font,
+        )
+        self.hist_log.pack(side="left", fill="both", expand=True)
+
+        hist_scroll = ttk.Scrollbar(hist_frame, command=self.hist_log.yview)
+        hist_scroll.pack(side="right", fill="y")
+        self.hist_log.configure(yscrollcommand=hist_scroll.set)
+
+        hist_btn_row = ttk.Frame(hist_row, style="CardInner.TFrame")
+        hist_btn_row.pack(side="right", fill="y", padx=(8, 0))
+
+        ttk.Button(hist_btn_row, text=t("history_clear", self.lang), style="Secondary.TButton", command=self._clear_history).pack(fill="x", pady=(0, 4))
+        ttk.Button(hist_btn_row, text=t("history_export", self.lang), style="Secondary.TButton", command=self._export_history).pack(fill="x")
+
+        self._refresh_history()
+
     def _update_download_button_label(self):
         fmt = (self.format_var.get() or "mp3").upper()
         self.download_btn.configure(text=t("btn_download", self.lang, fmt=fmt))
@@ -847,6 +933,57 @@ class Yt2Mp3Gui:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
+
+    def _refresh_history(self):
+        self.hist_log.configure(state="normal")
+        self.hist_log.delete("1.0", "end")
+        history = yt2mp3.load_history()
+        if not history:
+            self.hist_log.insert("end", t("history_empty", self.lang) + "\n")
+        else:
+            for rec in reversed(history[-50:]):
+                ts = rec.get("timestamp", "")
+                status = rec.get("status", "")
+                title = rec.get("title", "")
+                artist = rec.get("artist", "")
+                url = rec.get("url", "")
+                line = f"[{ts}] [{status}] {artist} - {title} | {url}\n"
+                self.hist_log.insert("end", line)
+        self.hist_log.see("end")
+        self.hist_log.configure(state="disabled")
+
+    def _clear_history(self):
+        yt2mp3.HISTORY_FILE.write_text("[]", encoding="utf-8") if yt2mp3.HISTORY_FILE.exists() else None
+        self._refresh_history()
+
+    def _export_history(self):
+        from tkinter import filedialog
+        history = yt2mp3.load_history()
+        if not history:
+            messagebox.showinfo(t("history_empty", self.lang), t("history_empty", self.lang))
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            filetypes=[("CSV", "*.csv")],
+            title=t("history_export", self.lang),
+        )
+        if not path:
+            return
+        import csv
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["timestamp", "status", "artist", "title", "url", "format", "error"])
+            for rec in history:
+                w.writerow([
+                    rec.get("timestamp", ""),
+                    rec.get("status", ""),
+                    rec.get("artist", ""),
+                    rec.get("title", ""),
+                    rec.get("url", ""),
+                    rec.get("format", ""),
+                    rec.get("error", ""),
+                ])
+        messagebox.showinfo("Eksport", f"Historia wyeksportowana do:\n{path}")
 
     def _handle_output_line(self, line):
         item = parse_item_line(line)
@@ -929,6 +1066,7 @@ class Yt2Mp3Gui:
         fmt = self.format_var.get()
         embed_thumb = self.embed_thumbnail_var.get()
         normalize = self.normalize_var.get()
+        skip_existing = self.skip_existing_var.get()
         metadata = {key: var.get().strip() for key, var in self.meta_vars.items()}
         metadata = {k: v for k, v in metadata.items() if v}  # usuń puste
         self.cancel_event.clear()
@@ -949,8 +1087,11 @@ class Yt2Mp3Gui:
                 "media_format": fmt,
                 "embed_thumbnail": embed_thumb,
                 "normalize": normalize,
+                "skip_existing": skip_existing,
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
+                "proxy": self.proxy_var.get(),
+                "user_agent": self.user_agent_var.get(),
                 "meta_artist": self.meta_vars["artist"].get(),
                 "meta_album": self.meta_vars["album"].get(),
                 "meta_genre": self.meta_vars["genre"].get(),
@@ -972,11 +1113,15 @@ class Yt2Mp3Gui:
         )
 
         self.worker_thread = threading.Thread(
-            target=self._run_backend, args=(url, out, mode, fmt, embed_thumb, normalize, metadata), daemon=True
+            target=self._run_backend,
+            args=(url, out, mode, fmt, embed_thumb, normalize, metadata, skip_existing),
+            daemon=True,
         )
         self.worker_thread.start()
 
-    def _run_backend(self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None):
+    def _run_backend(
+        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False
+    ):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
         try:
@@ -990,6 +1135,9 @@ class Yt2Mp3Gui:
                     embed_thumbnail=embed_thumbnail,
                     normalize=normalize,
                     metadata=metadata,
+                    proxy=self.proxy_var.get(),
+                    user_agent=self.user_agent_var.get(),
+                    skip_existing=skip_existing,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -1020,6 +1168,7 @@ class Yt2Mp3Gui:
             self._set_badge(t("badge_ready", self.lang), PALETTE["success"])
             self.status_var.set(t("log_success_download", self.lang))
             self._log(t("log_success_download", self.lang))
+            self._refresh_history()
             messagebox.showinfo(t("dialog_success_title", self.lang), t("dialog_success_msg", self.lang))
         else:
             self.progress["value"] = 0.0

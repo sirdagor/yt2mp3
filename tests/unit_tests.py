@@ -65,10 +65,16 @@ from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     _format_download_error,
     _apply_metadata_to_folder,
     _parse_description_metadata,
+    append_history,
     build_metadata_args,
     cut_with_ffmpeg,
     embed_metadata_only,
     extract_metadata_from_info,
+    is_duplicate,
+    load_history,
+    rotate_user_agent,
+    retag_file,
+    USER_AGENTS,
     get_spotify_resource_type,
     handle_spotify,
     is_spotify_url,
@@ -371,7 +377,7 @@ class TestPlaylistAndChaptersFlow(unittest.TestCase):
             out_root = Path(tmpdir)
             tmp_file = out_root / ".tmp" / "full_vid2.webm"
 
-            def fake_download(url, tmpl, ffmpeg_path=None, metadata=None):
+            def fake_download(url, tmpl, ffmpeg_path=None, metadata=None, proxy=None, user_agent=None):
                 tmp_file.parent.mkdir(parents=True, exist_ok=True)
                 tmp_file.write_bytes(b"audio")
 
@@ -853,6 +859,76 @@ class TestParseDescriptionMetadata(unittest.TestCase):
         desc = "Radiohead - Karma Police\nAlbum: OK Computer"
         meta = _parse_description_metadata(desc)
         self.assertEqual(meta["artist"], "Radiohead")
+
+
+
+
+class TestDuplicateDetection(unittest.TestCase):
+    def test_is_duplicate_true(self):
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "Test Artist - Tytuł.mp3").write_bytes(b"audio")
+            self.assertTrue(is_duplicate(folder, "Tytuł", "Test Artist"))
+
+    def test_is_duplicate_false(self):
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            self.assertFalse(is_duplicate(folder, "Tytuł", "Test Artist"))
+
+    def test_is_duplicate_numbered(self):
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "Tytuł (1).mp3").write_bytes(b"audio")
+            self.assertTrue(is_duplicate(folder, "Tytuł", ""))
+
+
+class TestRetagFile(unittest.TestCase):
+    @patch("yt2mp3.embed_metadata_only")
+    def test_retag_file_basic(self, mock_embed):
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            f = Path(tmpdir) / "test.mp3"
+            f.write_bytes(b"audio")
+            meta = {"artist": "Artysta", "title": "Tytuł"}
+            retag_file(f, meta, ffmpeg_path="ffmpeg")
+            mock_embed.assert_called_once()
+
+    @patch("yt2mp3.embed_metadata_only")
+    def test_retag_file_not_found(self, mock_embed):
+        self.assertRaises(FileNotFoundError, retag_file, Path("/nonexistent.mp3"), {}, ffmpeg_path="ffmpeg")
+
+
+class TestHistory(unittest.TestCase):
+    @patch("yt2mp3.HISTORY_FILE", new_callable=lambda: Path("/tmp/test_downloads_history.json"))
+    def test_append_and_load_history(self, mock_hist_file):
+        from pathlib import Path
+        import os
+        # Usuń jeśli istnieje
+        if Path("/tmp/test_downloads_history.json").exists():
+            Path("/tmp/test_downloads_history.json").unlink()
+        append_history({"url": "https://youtube.com/watch?v=abc", "title": "Tytuł", "artist": "Artysta", "format": "mp3", "status": "downloaded", "timestamp": "2024-01-01 12:00:00"})
+        history = load_history()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["title"], "Tytuł")
+        # Sprzątanie
+        if Path("/tmp/test_downloads_history.json").exists():
+            Path("/tmp/test_downloads_history.json").unlink()
+
+
+class TestRotateUserAgent(unittest.TestCase):
+    def test_rotate_user_agent(self):
+        ua1 = rotate_user_agent()
+        ua2 = rotate_user_agent()
+        self.assertIn(ua1, USER_AGENTS)
+        self.assertIn(ua2, USER_AGENTS)
+        self.assertNotEqual(ua1, ua2)
 
 
 if __name__ == "__main__":

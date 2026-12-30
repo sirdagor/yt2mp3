@@ -41,6 +41,76 @@ except ImportError:
 
 DEFAULT_OUT = Path("C:/AI/mp3")
 TEMP_SUBDIR = ".tmp"
+HISTORY_FILE = DEFAULT_OUT / "downloads.json"
+
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
+]
+
+_user_agent_index = 0
+
+
+def rotate_user_agent():
+    """Zwraca kolejny User-Agent z listy (rotacja)."""
+    global _user_agent_index
+    ua = USER_AGENTS[_user_agent_index % len(USER_AGENTS)]
+    _user_agent_index += 1
+    return ua
+
+
+def append_history(record):
+    """Dodaje rekord pobrania do pliku historii (downloads.json)."""
+    try:
+        HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        history = []
+        if HISTORY_FILE.exists():
+            try:
+                history = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+                if not isinstance(history, list):
+                    history = []
+            except (json.JSONDecodeError, OSError):
+                history = []
+        history.append(record)
+        # Zachowaj tylko ostatnie 1000 rekordów
+        history = history[-1000:]
+        HISTORY_FILE.write_text(
+            json.dumps(history, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def load_history():
+    """Wczytuje historię pobrań z downloads.json."""
+    try:
+        if HISTORY_FILE.exists():
+            data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+    except (json.JSONDecodeError, OSError):
+        pass
+    return []
+
+
+def is_duplicate(out_root, title, artist):
+    """Sprawdza czy plik o danym tytule/artyście już istnieje w folderze docelowym."""
+    stem = safe_name(title)
+    if artist:
+        stem = safe_name(f"{artist} - {title}")
+    # Sprawdź MP3 i MP4
+    for ext in ("mp3", "mp4"):
+        if (out_root / f"{stem}.{ext}").exists():
+            return True
+        # Sprawdź też z numeracją (1), (2) itp.
+        for i in range(1, 10):
+            if (out_root / f"{stem} ({i}).{ext}").exists():
+                return True
+    return False
 
 _active_cancel_event = None
 _current_playlist_total = None
@@ -437,6 +507,58 @@ def embed_metadata_only(path, metadata, ffmpeg_path=None):
     subprocess.run(cmd, check=True, **_no_window_kwargs())
     if tmp_path.exists():
         tmp_path.replace(path)
+
+
+def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=False):
+    """Nadaje/aktualizuje metadane i opcjonalnie okładkę w istniejącym pliku MP3/MP4 bez ponownego pobierania."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"Plik nie istnieje: {path}")
+
+    # 1) Metadane ID3 bez przekodowania
+    embed_metadata_only(path, metadata, ffmpeg_path=ffmpeg_path)
+
+    # 2) Opcjonalna normalizacja głośności (wymaga przekodowania audio)
+    if normalize:
+        tmp_path = path.with_suffix(path.suffix + ".tmp_norm")
+        ffmpeg_bin = ffmpeg_path or "ffmpeg"
+        cmd = [
+            ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(path),
+            "-c:a", "libmp3lame", "-q:a", "0",
+            "-af", "loudnorm=I=-16:LRA=11:TP=-1.5",
+            "-id3v2_version", "3",
+        ]
+        cmd += build_metadata_args(metadata or {})
+        cmd += [str(tmp_path)]
+        subprocess.run(cmd, check=True, **_no_window_kwargs())
+        if tmp_path.exists():
+            tmp_path.replace(path)
+
+    # 3) Opcjonalna okładka (wymaga przekodowania strumienia wideo)
+    if cover_path and Path(cover_path).exists():
+        tmp_path = path.with_suffix(path.suffix + ".tmp_cover")
+        ffmpeg_bin = ffmpeg_path or "ffmpeg"
+        cmd = [
+            ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(path),
+            "-i", str(cover_path),
+            "-map", "0:a", "-map", "1:v",
+            "-c:a", "libmp3lame", "-q:a", "0",
+            "-c:v", "copy",
+            "-id3v2_version", "3",
+            '-metadata:s:v', "title=\"Album cover\"",
+            '-metadata:s:v', "comment=\"Cover (front)\"",
+        ]
+        cmd += build_metadata_args(metadata or {})
+        cmd += [str(tmp_path)]
+        subprocess.run(cmd, check=True, **_no_window_kwargs())
+        if tmp_path.exists():
+            tmp_path.replace(path)
+
+    return path
+
+
 def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=None, normalize=False, metadata=None):
     total = len(segments)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
@@ -655,7 +777,7 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, **extra):
+def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, **extra):
     """Buduje opcje yt_dlp.YoutubeDL dla wybranego formatu ('mp3' lub 'mp4')."""
     opts = {
         "outtmpl": outtmpl,
@@ -665,6 +787,10 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         "progress_hooks": [progress_hook],
         "postprocessor_hooks": [postprocessor_hook],
     }
+    if proxy:
+        opts["proxy"] = proxy
+    if user_agent:
+        opts["http_headers"] = {"User-Agent": user_agent}
     if media_format == "mp4":
         opts["format"] = "bestvideo+bestaudio/best"
         opts["merge_output_format"] = "mp4"
@@ -685,7 +811,7 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
     return opts
 
 
-def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None):
+def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None):
     """Pobiera pojedynczy utwór Spotify przez wyszukanie na YouTube (bez spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
     artist, title, resolved_url = fetch_spotify_track_metadata(url)
@@ -702,7 +828,15 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     print(f"Wykryto utwór Spotify: {query}", flush=True)
 
     out_tmpl = str(out_root / f"{safe_name(query)}.%(ext)s")
-    opts = _build_ydl_opts(out_tmpl, media_format=media_format, ffmpeg_path=ffmpeg_path, noplaylist=True, metadata=metadata)
+    opts = _build_ydl_opts(
+        out_tmpl,
+        media_format=media_format,
+        ffmpeg_path=ffmpeg_path,
+        noplaylist=True,
+        metadata=metadata,
+        proxy=proxy,
+        user_agent=user_agent,
+    )
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
@@ -712,7 +846,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     print(f"Gotowe: zapisano utwór ze Spotify jako {label} w {out_root}", flush=True)
 
 
-def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None):
+def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None):
     """Hybrydowa obsługa linków Spotify: spotdl (jeśli dostępny) lub fallback ytsearch1."""
     spotdl_cmd = find_spotdl_command()
     if spotdl_cmd and media_format != "mp4":
@@ -728,10 +862,13 @@ def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata
             "Zainstaluj je poleceniem: pip install spotdl"
         )
 
-    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format, metadata=metadata)
+    download_spotify_track_fallback(
+        url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format,
+        metadata=metadata, proxy=proxy, user_agent=user_agent,
+    )
 
 
-def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None):
+def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None):
     opts = {
         "format": "bestaudio/best",
         "outtmpl": out_tmpl,
@@ -746,6 +883,10 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thu
         opts.update(extra)
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
+    if proxy:
+        opts["proxy"] = proxy
+    if user_agent:
+        opts["http_headers"] = {"User-Agent": user_agent}
     if embed_thumbnail:
         opts["writethumbnail"] = True
         opts.setdefault("postprocessors", []).append({"key": "EmbedThumbnail"})
@@ -1062,7 +1203,7 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
     return True
 
 
-def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None):
+def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
@@ -1084,6 +1225,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             split_chapters=True,
             noplaylist=True,
             metadata=metadata,
+            proxy=proxy,
+            user_agent=user_agent,
         )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
@@ -1100,7 +1243,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
 
         video_id = info.get("id") or "audio"
         tmpl = str(tmp_root / f"full_{video_id}.%(ext)s")
-        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path, metadata=metadata)
+        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path, metadata=metadata, proxy=proxy, user_agent=user_agent)
 
         candidates = list(tmp_root.glob(f"full_{video_id}.*"))
         if not candidates:
@@ -1108,7 +1251,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         full_path = candidates[0]
 
         try:
-            cut_with_ffmpeg(full_path, segments, movie_dir, ffmpeg_path=ffmpeg_path, cover_path=cover_path, normalize=normalize, metadata=metadata)
+            cut_with_ffmpeg(full_path, segments, movie_dir, ffmpeg_path=ffmpeg_path, cover_path=cover_path, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent)
         finally:
             try:
                 full_path.unlink(missing_ok=True)
@@ -1123,6 +1266,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             embed_thumbnail=embed_thumbnail,
             noplaylist=True,
             metadata=metadata,
+            proxy=proxy,
+            user_agent=user_agent,
         )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
@@ -1157,7 +1302,7 @@ def _apply_metadata_to_folder(folder, metadata, ffmpeg_path=None):
             print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
 
 
-def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None):
+def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None):
     global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
@@ -1184,6 +1329,8 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
         noplaylist=False,
         ignoreerrors=True,
         metadata=metadata,
+        proxy=proxy,
+        user_agent=user_agent,
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
@@ -1191,7 +1338,7 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None):
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False):
     """Główna logika pobierania — używana zarówno przez CLI, jak i wbudowana w GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
@@ -1212,8 +1359,54 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         except OSError as e:
             die(f"Nie można utworzyć katalogu {out_root}: {e}")
 
+        # --- Tryb re-tagowania istniejącego pliku ---
+        if retag:
+            metadata = merge_metadata(extract_metadata_from_info({"title": url}), metadata or {})
+            retag_file(url, metadata, ffmpeg_path=ffmpeg_path)
+            print(f"Gotowe: zretagowano plik {url}")
+            append_history({
+                "url": url,
+                "title": metadata.get("title", ""),
+                "artist": metadata.get("artist", ""),
+                "format": media_format,
+                "status": "retagged",
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            return
+
+        # --- Sprawdzenie duplikatu ---
+        if skip_existing and not force:
+            info_quick = {}
+            try:
+                ydl_info_opts = {
+                    "quiet": True,
+                    "no_warnings": False,
+                    "logger": _YdlLogger(),
+                    "extract_flat": "in_playlist",
+                    "noplaylist": True,
+                }
+                if proxy:
+                    ydl_info_opts["proxy"] = proxy
+                if user_agent:
+                    ydl_info_opts["http_headers"] = {"User-Agent": user_agent}
+                with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
+                    info_quick = ydl.extract_info(url, download=False)
+            except Exception:
+                info_quick = {}
+            if info_quick and is_duplicate(out_root, info_quick.get("title", ""), info_quick.get("artist", "")):
+                print(f"Pominięto duplikat: {info_quick.get('title', url)}", flush=True)
+                append_history({
+                    "url": url,
+                    "title": info_quick.get("title", ""),
+                    "artist": info_quick.get("artist", ""),
+                    "format": media_format,
+                    "status": "skipped_duplicate",
+                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                })
+                return
+
         if is_spotify_url(url):
-            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata)
+            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata, proxy=proxy, user_agent=user_agent)
             return
 
         noplaylist = playlist_mode == "single"
@@ -1233,6 +1426,10 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             "extract_flat": "in_playlist",
             "noplaylist": noplaylist,
         }
+        if proxy:
+            ydl_info_opts["proxy"] = proxy
+        if user_agent:
+            ydl_info_opts["http_headers"] = {"User-Agent": user_agent}
         try:
             with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -1262,12 +1459,37 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             if is_live and record_live_stream(
                 info, out_root, ffmpeg_path, media_format=media_format, source_url=url
             ):
+                append_history({
+                    "url": url,
+                    "title": info.get("title", ""),
+                    "artist": info.get("artist", ""),
+                    "format": media_format,
+                    "status": "live_recorded",
+                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                })
                 return
             if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata)
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent)
             else:
-                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata)
+                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent)
+            append_history({
+                "url": url,
+                "title": info.get("title", ""),
+                "artist": info.get("artist", ""),
+                "format": media_format,
+                "status": "downloaded",
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
         except yt_dlp.utils.DownloadError as e:
+            append_history({
+                "url": url,
+                "title": info.get("title", ""),
+                "artist": info.get("artist", ""),
+                "format": media_format,
+                "status": "error",
+                "error": str(e),
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
             die(f"Błąd pobierania: {_format_download_error(url, e)}")
     finally:
         _active_cancel_event = None
@@ -1334,6 +1556,16 @@ def main():
         default=None,
         help="Komentarz (metadane ID3 / MP4)",
     )
+    parser.add_argument(
+        "--proxy",
+        default=None,
+        help="Serwer proxy dla yt-dlp (np. http://127.0.0.1:8080)",
+    )
+    parser.add_argument(
+        "--user-agent",
+        default=None,
+        help="Niestandardowy User-Agent (domyślnie rotacja wbudowanych)",
+    )
     playlist_group = parser.add_mutually_exclusive_group()
     playlist_group.add_argument(
         "--no-playlist",
@@ -1345,9 +1577,31 @@ def main():
         action="store_true",
         help="Wymuś pobranie całej playlisty (także dla automatycznych list Mix RD...).",
     )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--urls-file",
+        default=None,
+        help="Plik tekstowy z listą URLi (po jednym w linii) do przetworzenia partiami",
+    )
+    mode_group.add_argument(
+        "--retag",
+        default=None,
+        help="Shcieżka do istniejącego pliku MP3/MP4 do ponownego tagowania metadanymi (bez pobierania)",
+    )
+    mode_group.add_argument(
+        "--skip-existing",
+        action="store_true",
+        default=False,
+        help="Pomiń pobieranie jeśli plik już istnieje w folderze docelowym",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Nadpisz istniejące pliki (w połączeniu z --skip-existing)",
+    )
     args = parser.parse_args()
 
-    url = args.url or input("Wklej URL dowolnego serwisu yt-dlp: ").strip()
     playlist_mode = "single" if args.no_playlist else ("playlist" if args.playlist else "auto")
     metadata = {
         "artist": args.artist,
@@ -1356,16 +1610,75 @@ def main():
         "date": args.year,
         "comment": args.comment,
     }
+    user_agent = args.user_agent or rotate_user_agent()
+
     try:
-        run_download(
-            url,
-            out_dir=args.out,
-            playlist_mode=playlist_mode,
-            media_format=args.format,
-            embed_thumbnail=args.embed_thumbnail,
-            normalize=args.normalize,
-            metadata=metadata,
-        )
+        if args.urls_file:
+            urls_file = Path(args.urls_file)
+            if not urls_file.exists():
+                die(f"Nie znaleziono pliku: {urls_file}")
+            urls = []
+            for line in urls_file.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    urls.append(line)
+            if not urls:
+                die("Plik URLi jest pusty.")
+            print(f"Znaleziono {len(urls)} URLi do przetworzenia", flush=True)
+            for i, u in enumerate(urls, 1):
+                print(f"[{i}/{len(urls)}] {u}", flush=True)
+                try:
+                    run_download(
+                        u,
+                        out_dir=args.out,
+                        playlist_mode=playlist_mode,
+                        media_format=args.format,
+                        embed_thumbnail=args.embed_thumbnail,
+                        normalize=args.normalize,
+                        metadata=metadata,
+                        proxy=args.proxy,
+                        user_agent=user_agent,
+                        skip_existing=args.skip_existing,
+                        force=args.force,
+                    )
+                except SystemExit as e:
+                    if e.code != 0:
+                        print(f"Pominięto (błąd): {u}", flush=True)
+                except DownloadCancelled:
+                    print("Anulowano przez użytkownika.", flush=True)
+                    break
+            print(f"Zakończono przetwarzanie {len(urls)} URLi", flush=True)
+        elif args.retag:
+            retag_path = Path(args.retag)
+            if not retag_path.exists():
+                die(f"Nie znaleziono pliku: {retag_path}")
+            run_download(
+                str(retag_path),
+                out_dir=args.out,
+                playlist_mode=playlist_mode,
+                media_format=args.format,
+                embed_thumbnail=args.embed_thumbnail,
+                normalize=args.normalize,
+                metadata=metadata,
+                proxy=args.proxy,
+                user_agent=user_agent,
+                retag=True,
+            )
+        else:
+            url = args.url or input("Wklej URL dowolnego serwisu yt-dlp: ").strip()
+            run_download(
+                url,
+                out_dir=args.out,
+                playlist_mode=playlist_mode,
+                media_format=args.format,
+                embed_thumbnail=args.embed_thumbnail,
+                normalize=args.normalize,
+                metadata=metadata,
+                proxy=args.proxy,
+                user_agent=user_agent,
+                skip_existing=args.skip_existing,
+                force=args.force,
+            )
     except DownloadCancelled:
         die("Anulowano przez użytkownika.", code=130)
 

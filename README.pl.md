@@ -78,6 +78,10 @@ python C:\AI\mp3\yt2mp3.py --no-thumbnail --normalize "https://youtube.com/watch
 python C:\AI\mp3\yt2mp3.py "https://kick.com/..."
 python C:\AI\mp3\yt2mp3.py --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
 python C:\AI\mp3\yt2mp3.py --format mp4 "https://vimeo.com/..."
+python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
+python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
+python C:\AI\mp3\yt2mp3.py --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
 ```
 
 ## Budowanie samodzielnego .exe (tylko Windows)
@@ -107,6 +111,35 @@ Wynik: `dist\yt2mp3_gui.exe`
 | Utwór/album/playlista Spotify (ze `spotdl`) | Pobieranie i tagowanie przez `spotdl` |
 
 Całe audio z YouTube kodowane jest przez `libmp3lame -q:a 0` (najwyższa jakość VBR).
+
+## Nowe funkcje
+
+### Plik z wieloma URL-ami (`--urls-file`)
+Przetwórz wiele URLi z pliku tekstowego (po jednym w linii):
+```powershell
+python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
+```
+
+### Detekcja duplikatów (`--skip-existing` / `--force`)
+Pomiń pobieranie jeśli plik już istnieje. `--force` nadpisuje istniejące:
+```powershell
+python C:\AI\mp3\yt2mp3.py --skip-existing "https://youtube.com/watch?v=..."
+python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
+```
+
+### Ponowne tagowanie (`--retag`)
+Nadaj/aktualizuj metadady w istniejącym pliku bez ponownego pobierania:
+```powershell
+python C:\AI\mp3\yt2mp3.py --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
+```
+
+### Proxy i User-Agent (`--proxy` / `--user-agent`)
+```powershell
+python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+```
+
+### Historia pobrań (`downloads.json`)
+Każde pobranie jest zapisywane w `downloads.json` obok domyślnego folderu wyjściowego. W GUI dostępna jest zakładka „Historia” z podglądem i eksportem CSV.
 
 ## Licencja
 
