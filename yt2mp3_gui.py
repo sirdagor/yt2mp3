@@ -136,6 +136,7 @@ TRANSLATIONS = {
         "meta_comment": "Comment",
         "proxy_label": "Proxy",
         "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
+        "use_proxy": "Użyj proxy",
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
@@ -196,6 +197,7 @@ TRANSLATIONS = {
         "meta_comment": "Comentario",
         "proxy_label": "Proxy",
         "proxy_help": "Servidor proxy (ej. http://127.0.0.1:8080)",
+        "use_proxy": "Usar proxy",
         "user_agent_label": "User-Agent",
         "user_agent_help": "User-Agent personalizado (vacío = rotación)",
         "skip_existing": "Omitir archivos existentes",
@@ -256,6 +258,7 @@ TRANSLATIONS = {
         "meta_comment": "Komentarz",
         "proxy_label": "Proxy",
         "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
+        "use_proxy": "Użyj proxy",
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
@@ -728,9 +731,32 @@ class Yt2Mp3Gui:
         # Pola proxy i user-agent
         proxy_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         proxy_row.pack(fill="x", pady=(6, 0))
+        # Checkbox włączania proxy (nie domyślne)
+        self.proxy_enabled_var = tk.BooleanVar(value=bool(self.config.get("proxy", "")))
+        ttk.Checkbutton(
+            proxy_row,
+            text=t("use_proxy", self.lang),
+            variable=self.proxy_enabled_var,
+            command=self._toggle_proxy,
+            style="Modern.TCheckbutton",
+        ).pack(side="left", padx=(0, 4))
         ttk.Label(proxy_row, text=t("proxy_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(0, 4))
         self.proxy_var = tk.StringVar(value=self.config.get("proxy", ""))
-        ttk.Entry(proxy_row, textvariable=self.proxy_var, style="Modern.TEntry", width=25).pack(side="left", padx=(0, 10))
+        # Combobox z popularnymi proxy + możliwość wpisania własnego
+        self.proxy_combo = ttk.Combobox(
+            proxy_row,
+            textvariable=self.proxy_var,
+            values=[
+                "",
+                "http://127.0.0.1:8888",
+                "http://127.0.0.1:3128",
+                "http://127.0.0.1:8080",
+                "http://127.0.0.1:8180",
+            ],
+            width=25,
+        )
+        self.proxy_combo.pack(side="left", padx=(0, 10))
+        self._toggle_proxy()
         ttk.Label(proxy_row, text=t("user_agent_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(10, 4))
         # Combobox z opisanymi User-Agentami; przechowywana wartość to opis, backend rozwiązuje do ciągu UA.
         self.user_agent_var = tk.StringVar(value=self.config.get("user_agent", ""))
@@ -1068,6 +1094,13 @@ class Yt2Mp3Gui:
             )
             self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
 
+    def _toggle_proxy(self):
+        """Włącza/wyłącza pole proxy w zależności od checkboxa."""
+        state = "readonly" if self.proxy_enabled_var.get() else "disabled"
+        self.proxy_combo.configure(state=state)
+        if not self.proxy_enabled_var.get():
+            self.proxy_var.set("")
+
     def _start_download(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
             return
@@ -1109,6 +1142,7 @@ class Yt2Mp3Gui:
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
                 "proxy": self.proxy_var.get(),
+                "proxy_enabled": self.proxy_enabled_var.get(),
                 "user_agent": self.user_agent_var.get(),
                 "meta_artist": self.meta_vars["artist"].get(),
                 "meta_album": self.meta_vars["album"].get(),
@@ -1153,7 +1187,7 @@ class Yt2Mp3Gui:
                     embed_thumbnail=embed_thumbnail,
                     normalize=normalize,
                     metadata=metadata,
-                    proxy=self.proxy_var.get(),
+                    proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
                     user_agent=resolve_user_agent_value(self.user_agent_var.get()),
                     skip_existing=skip_existing,
                 )
