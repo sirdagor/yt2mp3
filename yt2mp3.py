@@ -40,6 +40,29 @@ except ImportError:
 DEFAULT_OUT = Path("C:/AI/mp3")
 TEMP_SUBDIR = ".tmp"
 
+_active_cancel_event = None
+_current_playlist_total = None
+_last_item_reported = None
+
+
+class DownloadCancelled(Exception):
+    """Rzucane, gdy użytkownik anuluje bieżące pobieranie."""
+
+
+def _is_cancelled():
+    return _active_cancel_event is not None and _active_cancel_event.is_set()
+
+
+def _check_cancelled():
+    if _is_cancelled():
+        raise DownloadCancelled("Anulowano przez użytkownika.")
+
+
+def _no_window_kwargs():
+    if sys.platform.startswith("win"):
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
 TIMESTAMP_LEADING = re.compile(
     r"^\s*(?P<time>(?:\d{1,2}:)?\d{2}:\d{2})\s*(?:[-–—:|]?\s*)(?P<title>.+?)\s*$",
     re.MULTILINE,
@@ -98,6 +121,7 @@ def find_ffmpeg():
             capture_output=True,
             text=True,
             check=False,
+            **_no_window_kwargs(),
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip().splitlines()[0]
@@ -145,6 +169,18 @@ _last_progress = {}
 
 def progress_hook(d):
     """Wyświetla postęp pobierania yt-dlp w konsoli / logach GUI."""
+    global _last_item_reported
+    _check_cancelled()
+
+    info = d.get("info_dict") or {}
+    idx = info.get("playlist_index")
+    total = info.get("n_entries") or _current_playlist_total
+    if idx and total:
+        item_key = (int(idx), int(total))
+        if item_key != _last_item_reported:
+            _last_item_reported = item_key
+            print(f"[item] {item_key[0]}/{item_key[1]}", flush=True)
+
     status = d.get("status")
     if status == "downloading":
         total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -175,6 +211,11 @@ def progress_hook(d):
         _last_progress.pop(filename, None)
 
 
+def postprocessor_hook(d):
+    """Sprawdza anulowanie również podczas konwersji postprocessora (np. ffmpeg)."""
+    _check_cancelled()
+
+
 def parse_description_timestamps(description):
     entries = {}
     for pattern in (TIMESTAMP_LEADING, TIMESTAMP_TRAILING):
@@ -195,7 +236,9 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None):
     total = len(segments)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
     for i, (start, title) in enumerate(segments):
+        _check_cancelled()
         out_name = f"{i + 1:02d} - {safe_name(title)}.mp3"
+        print(f"[item] {i + 1}/{total}  {out_name}", flush=True)
         out_path = out_dir / out_name
         cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
         cmd += ["-ss", str(start)]
@@ -210,7 +253,7 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None):
             "-metadata", f"track={i + 1}/{total}",
             str(out_path),
         ]
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, **_no_window_kwargs())
 
 
 class _YdlLogger:
@@ -360,8 +403,13 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
         errors="replace",
         bufsize=1,
         env=env,
+        **_no_window_kwargs(),
     )
     for line in iter(proc.stdout.readline, ""):
+        if _is_cancelled():
+            proc.terminate()
+            proc.wait()
+            raise DownloadCancelled("Anulowano przez użytkownika.")
         if line:
             print(line.rstrip("\r\n"), flush=True)
     rc = proc.wait()
@@ -400,6 +448,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None):
         "logger": _YdlLogger(),
         "noplaylist": True,
         "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [postprocessor_hook],
     }
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
@@ -425,7 +474,7 @@ def handle_spotify(url, out_root, ffmpeg_path=None):
             "Zainstaluj je poleceniem: pip install spotdl"
         )
 
-    download_spotify_track_fallback(url, out_root)
+    download_spotify_track_fallback(url, out_root, ffmpeg_path=ffmpeg_path)
 
 
 def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
@@ -437,6 +486,7 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None):
         "logger": _YdlLogger(),
         "noplaylist": True,
         "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [postprocessor_hook],
     }
     if extra:
         opts.update(extra)
@@ -524,9 +574,12 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None):
 
 
 def handle_playlist(url, info, out_root, ffmpeg_path=None):
+    global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
     count = info.get("playlist_count") or len(entries)
+    _current_playlist_total = count or None
+    _last_item_reported = None
     print(f"Wykryto playlistę: {playlist_title} ({count} pozycji)", flush=True)
 
     playlist_dir = out_root / safe_name(playlist_title)
@@ -546,6 +599,7 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None):
         "no_warnings": False,
         "logger": _YdlLogger(),
         "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [postprocessor_hook],
     }
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
@@ -554,9 +608,72 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None):
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
-def main():
-    ffmpeg_path = ensure_ffmpeg()
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", cancel_event=None):
+    """Główna logika pobierania — używana zarówno przez CLI, jak i wbudowana w GUI."""
+    global _active_cancel_event, _current_playlist_total, _last_item_reported
+    _active_cancel_event = cancel_event
+    _current_playlist_total = None
+    _last_item_reported = None
+    try:
+        _check_cancelled()
+        ffmpeg_path = ensure_ffmpeg()
 
+        url = (url or "").strip()
+        if not url:
+            die("Nie podano URL.")
+
+        out_root = Path(out_dir)
+        try:
+            out_root.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            die(f"Nie można utworzyć katalogu {out_root}: {e}")
+
+        if is_spotify_url(url):
+            handle_spotify(url, out_root, ffmpeg_path)
+            return
+
+        noplaylist = playlist_mode == "single"
+        if playlist_mode == "auto" and is_youtube_mix_with_video(url):
+            noplaylist = True
+            print(
+                "UWAGA: Wykryto automatyczny Mix YouTube (list=RD...). "
+                "Pobieram tylko wskazany utwór (użyj --playlist, aby pobrać cały Mix).",
+                flush=True,
+            )
+
+        print(f"Analizuję URL: {url}", flush=True)
+        ydl_info_opts = {
+            "quiet": True,
+            "no_warnings": False,
+            "logger": _YdlLogger(),
+            "extract_flat": "in_playlist",
+            "noplaylist": noplaylist,
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except DownloadCancelled:
+            raise
+        except yt_dlp.utils.DownloadError as e:
+            die(f"Nie można pobrać informacji z YouTube: {e}")
+        except Exception as e:  # noqa: BLE001
+            die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
+
+        _check_cancelled()
+        if not info:
+            die("Nie udało się pobrać metadanych (niedostępny film lub nieprawidłowy URL).")
+
+        if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
+            handle_playlist(url, info, out_root, ffmpeg_path)
+        else:
+            handle_single_video(url, info, out_root, ffmpeg_path)
+    finally:
+        _active_cancel_event = None
+        _current_playlist_total = None
+        _last_item_reported = None
+
+
+def main():
     parser = argparse.ArgumentParser(
         description="Pobiera audio z YouTube jako MP3 (VBR q=0) przez yt-dlp + ffmpeg."
     )
@@ -580,51 +697,11 @@ def main():
     args = parser.parse_args()
 
     url = args.url or input("Wklej URL YouTube lub Spotify: ").strip()
-    if not url:
-        die("Nie podano URL.")
-
-    out_root = Path(args.out)
+    playlist_mode = "single" if args.no_playlist else ("playlist" if args.playlist else "auto")
     try:
-        out_root.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        die(f"Nie można utworzyć katalogu {out_root}: {e}")
-
-    if is_spotify_url(url):
-        handle_spotify(url, out_root, ffmpeg_path)
-        return
-
-    noplaylist = args.no_playlist
-    if not args.no_playlist and not args.playlist and is_youtube_mix_with_video(url):
-        noplaylist = True
-        print(
-            "UWAGA: Wykryto automatyczny Mix YouTube (list=RD...). "
-            "Pobieram tylko wskazany utwór (użyj --playlist, aby pobrać cały Mix).",
-            flush=True,
-        )
-
-    print(f"Analizuję URL: {url}", flush=True)
-    ydl_info_opts = {
-        "quiet": True,
-        "no_warnings": False,
-        "logger": _YdlLogger(),
-        "extract_flat": "in_playlist",
-        "noplaylist": noplaylist,
-    }
-    try:
-        with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except yt_dlp.utils.DownloadError as e:
-        die(f"Nie można pobrać informacji z YouTube: {e}")
-    except Exception as e:  # noqa: BLE001
-        die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
-
-    if not info:
-        die("Nie udało się pobrać metadanych (niedostępny film lub nieprawidłowy URL).")
-
-    if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-        handle_playlist(url, info, out_root, ffmpeg_path)
-    else:
-        handle_single_video(url, info, out_root, ffmpeg_path)
+        run_download(url, out_dir=args.out, playlist_mode=playlist_mode)
+    except DownloadCancelled:
+        die("Anulowano przez użytkownika.", code=130)
 
 
 if __name__ == "__main__":

@@ -2,13 +2,14 @@
 # -*- coding: utf-8 -*-
 """
 yt2mp3_gui.py
-Nowoczesny desktopowy GUI (tkinter/ttk) dla yt2mp3.py — działa na Windows i Linux.
-Wymaga: yt2mp3.py w tym samym folderze, yt-dlp oraz ffmpeg w PATH.
+Nowoczesny desktopowy GUI (tkinter/ttk) dla yt2mp3 — działa na Windows i Linux.
+Backend yt2mp3 jest wbudowany bezpośrednio przez import (działa również jako .exe z PyInstallera).
 
 Uruchomienie:
     python yt2mp3_gui.py
 """
 
+from contextlib import redirect_stderr, redirect_stdout
 import json
 import os
 import re
@@ -19,13 +20,23 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-CLI_SCRIPT = Path(__file__).with_name("yt2mp3.py")
-CONFIG_FILE = Path(__file__).with_name("yt2mp3_config.json")
+import yt2mp3
+
+
+def get_app_dir():
+    """Zwraca katalog aplikacji (obok .exe przy PyInstallerze lub obok skryptu)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+CONFIG_FILE = get_app_dir() / "yt2mp3_config.json"
 
 PROGRESS_RE = re.compile(
     r"^\[download\]\s+(?P<pct>\d+(?:\.\d+)?)%\s+of\s+(?P<total>\S+)\s+"
     r"at\s+(?P<speed>\S+)\s+ETA\s+(?P<eta>\S+)\s+(?P<file>.+?)\s*$"
 )
+ITEM_RE = re.compile(r"^\[item\]\s+(?P<idx>\d+)/(?P<total>\d+)(?:\s+(?P<name>.+))?\s*$")
 
 PALETTE = {
     "bg": "#0f172a",
@@ -61,6 +72,18 @@ def parse_progress_line(line):
         "speed": match.group("speed"),
         "eta": match.group("eta"),
         "file": match.group("file"),
+    }
+
+
+def parse_item_line(line):
+    """Wyciąga numer bieżącego pliku i całkowitą liczbę plików z linii `[item] x/y`."""
+    match = ITEM_RE.match((line or "").strip())
+    if not match:
+        return None
+    return {
+        "index": int(match.group("idx")),
+        "total": int(match.group("total")),
+        "name": (match.group("name") or "").strip(),
     }
 
 
@@ -111,6 +134,29 @@ def classify_log_tag(text):
     return "normal"
 
 
+class _GuiLogStream:
+    """Strumień tekstowy przekazujący linie stdout/stderr na żywo do GUI."""
+
+    def __init__(self, emit_line):
+        self._emit_line = emit_line
+        self._buffer = ""
+
+    def write(self, text):
+        if not text:
+            return 0
+        self._buffer += text.replace("\r\n", "\n").replace("\r", "\n")
+        while "\n" in self._buffer:
+            line, self._buffer = self._buffer.split("\n", 1)
+            if line:
+                self._emit_line(line)
+        return len(text)
+
+    def flush(self):
+        if self._buffer:
+            self._emit_line(self._buffer)
+            self._buffer = ""
+
+
 class Yt2Mp3Gui:
     """Nowoczesne okno aplikacji YT2MP3 oparte na ttk (motyw clam, tryb ciemny)."""
 
@@ -121,8 +167,10 @@ class Yt2Mp3Gui:
         self.root.minsize(680, 520)
         self.root.configure(bg=PALETTE["bg"])
 
-        self.process = None
-        self.cancel_requested = False
+        self.worker_thread = None
+        self.cancel_event = threading.Event()
+        self.current_item = None
+        self.total_items = None
         self.config = load_config(CONFIG_FILE)
 
         self._setup_styles()
@@ -201,6 +249,21 @@ class Yt2Mp3Gui:
         style.map(
             "Secondary.TButton",
             background=[("disabled", PALETTE["input_bg"]), ("active", PALETTE["secondary_hover"])],
+            foreground=[("disabled", PALETTE["muted"])],
+        )
+
+        style.configure(
+            "Stop.TButton",
+            background="#b91c1c",
+            foreground="#ffffff",
+            borderwidth=0,
+            focusthickness=0,
+            padding=(14, 8),
+            font=section_font,
+        )
+        style.map(
+            "Stop.TButton",
+            background=[("disabled", PALETTE["input_bg"]), ("active", "#dc2626")],
             foreground=[("disabled", PALETTE["muted"])],
         )
 
@@ -305,7 +368,7 @@ class Yt2Mp3Gui:
         self.download_btn.pack(side="left")
 
         self.cancel_btn = ttk.Button(
-            action_row, text="Anuluj", style="Secondary.TButton", command=self._cancel, state="disabled"
+            action_row, text="Stop", style="Stop.TButton", command=self._cancel, state="disabled"
         )
         self.cancel_btn.pack(side="left", padx=(8, 0))
 
@@ -399,6 +462,23 @@ class Yt2Mp3Gui:
         self.log.configure(state="disabled")
 
     def _handle_output_line(self, line):
+        item = parse_item_line(line)
+        if item:
+            self.current_item = item["index"]
+            self.total_items = item["total"]
+            self._set_badge(f"Pobieranie {self.current_item}/{self.total_items}", PALETTE["info"])
+            if item["name"]:
+                self.progress.stop()
+                self.progress.configure(mode="determinate", maximum=100.0)
+                self.progress["value"] = (self.current_item / max(1, self.total_items)) * 100.0
+                self.status_var.set(
+                    f"Plik {self.current_item} z {self.total_items} • Cięcie ffmpeg • {item['name']}"
+                )
+            else:
+                self.status_var.set(f"Plik {self.current_item} z {self.total_items}…")
+                self._log(f">>> Plik {self.current_item} z {self.total_items}")
+            return
+
         self._log(line)
         parsed = parse_progress_line(line)
         if parsed:
@@ -406,8 +486,13 @@ class Yt2Mp3Gui:
                 self.progress.stop()
                 self.progress.configure(mode="determinate", maximum=100.0)
             self.progress["value"] = parsed["pct"]
+            prefix = (
+                f"Plik {self.current_item} z {self.total_items} • "
+                if self.current_item and self.total_items
+                else ""
+            )
             self.status_var.set(
-                f"{parsed['pct']:.1f}% • {parsed['speed']} • ETA {parsed['eta']} • {parsed['file']}"
+                f"{prefix}{parsed['pct']:.1f}% • {parsed['speed']} • ETA {parsed['eta']} • {parsed['file']}"
             )
         elif line.startswith("Analizuję URL:"):
             self.status_var.set("Analizowanie adresu URL…")
@@ -415,10 +500,15 @@ class Yt2Mp3Gui:
             self.status_var.set(line)
         elif line.startswith("[download] Zakończono"):
             self.progress["value"] = 100.0
-            self.status_var.set("Konwersja do MP3 (ffmpeg)…")
+            prefix = (
+                f"Plik {self.current_item} z {self.total_items} • "
+                if self.current_item and self.total_items
+                else ""
+            )
+            self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
 
     def _start_download(self):
-        if self.process is not None:
+        if self.worker_thread is not None and self.worker_thread.is_alive():
             return
         url = self.url_var.get().strip()
         if not url:
@@ -428,12 +518,11 @@ class Yt2Mp3Gui:
         if not out:
             messagebox.showwarning("Uwaga", "Wybierz folder docelowy.")
             return
-        if not CLI_SCRIPT.exists():
-            messagebox.showerror("Błąd", f"Nie znaleziono pliku {CLI_SCRIPT}")
-            return
 
         mode = self.playlist_mode_var.get()
-        self.cancel_requested = False
+        self.cancel_event.clear()
+        self.current_item = None
+        self.total_items = None
         self.download_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
         self._set_badge("Pobieranie…", PALETTE["info"])
@@ -445,38 +534,33 @@ class Yt2Mp3Gui:
         self._log(f">>> Start: {url}")
         self._log(f">>> Folder: {out} | Tryb: {mode}")
 
-        threading.Thread(target=self._run_cli, args=(url, out, mode), daemon=True).start()
+        self.worker_thread = threading.Thread(
+            target=self._run_backend, args=(url, out, mode), daemon=True
+        )
+        self.worker_thread.start()
 
-    def _run_cli(self, url, out, mode):
+    def _run_backend(self, url, out, mode):
+        stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
+        rc = 0
         try:
-            cmd = build_cli_command(CLI_SCRIPT, url, out, playlist_mode=mode)
-            env = os.environ.copy()
-            env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONUNBUFFERED"] = "1"
-            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform.startswith("win") else 0
-
-            self.process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
-                env=env,
-                creationflags=creationflags,
-            )
-            for line in iter(self.process.stdout.readline, ""):
-                if line:
-                    self.root.after(0, self._handle_output_line, line.rstrip("\r\n"))
-            self.process.wait()
-            rc = self.process.returncode
-            self.root.after(0, self._finished, rc)
+            with redirect_stdout(stream), redirect_stderr(stream):
+                yt2mp3.run_download(
+                    url,
+                    out_dir=out,
+                    playlist_mode=mode,
+                    cancel_event=self.cancel_event,
+                )
+        except yt2mp3.DownloadCancelled:
+            rc = 130
+        except SystemExit as e:
+            rc = e.code if isinstance(e.code, int) else 1
         except Exception as e:  # noqa: BLE001
             self.root.after(0, self._log, f"WYJĄTEK: {e}")
-            self.root.after(0, self._finished, 1)
+            rc = 1
         finally:
-            self.process = None
+            stream.flush()
+            self.worker_thread = None
+            self.root.after(0, self._finished, rc)
 
     def _finished(self, rc):
         self.progress.stop()
@@ -484,10 +568,10 @@ class Yt2Mp3Gui:
         self.download_btn.configure(state="normal")
         self.cancel_btn.configure(state="disabled")
 
-        if self.cancel_requested:
+        if self.cancel_event.is_set() or rc == 130:
             self.progress["value"] = 0.0
-            self._set_badge("Anulowano", PALETTE["warning"])
-            self.status_var.set("Pobieranie anulowane przez użytkownika.")
+            self._set_badge("Zatrzymano", PALETTE["warning"])
+            self.status_var.set("Pobieranie zatrzymane przez użytkownika.")
             return
 
         if rc == 0:
@@ -504,17 +588,17 @@ class Yt2Mp3Gui:
             messagebox.showerror("Błąd", f"Pobieranie zakończone z błędem (kod {rc}). Zobacz dziennik zdarzeń.")
 
     def _cancel(self):
-        if self.process:
-            self.cancel_requested = True
-            self.process.terminate()
-            self._log(">>> Anulowano przez użytkownika.")
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            self.cancel_event.set()
+            self.cancel_btn.configure(state="disabled")
+            self.status_var.set("Zatrzymywanie pobierania…")
+            self._log(">>> Stop: zatrzymywanie pobierania…")
 
     def _on_close(self):
-        if self.process:
+        if self.worker_thread is not None and self.worker_thread.is_alive():
             if not messagebox.askokcancel("Wyjście", "Pobieranie trwa. Zakończyć i wyjść?"):
                 return
-            self.cancel_requested = True
-            self.process.terminate()
+            self.cancel_event.set()
         self.root.destroy()
 
 

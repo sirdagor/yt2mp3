@@ -12,6 +12,7 @@ Run:
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -58,6 +59,7 @@ sys.modules["yt_dlp"] = _FakeYTDLP()
 sys.modules["yt_dlp.utils"] = _FakeYTDLPUtils()
 
 from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
+    DownloadCancelled,
     _YdlLogger,
     get_spotify_resource_type,
     handle_spotify,
@@ -65,13 +67,19 @@ from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     is_youtube_mix_with_video,
     parse_description_timestamps,
     parse_spotify_track_html,
+    postprocessor_hook,
+    progress_hook,
+    run_download,
     safe_name,
     time_to_seconds,
 )
 from yt2mp3_gui import (  # noqa: E402
+    _GuiLogStream,
     build_cli_command,
     classify_log_tag,
+    get_app_dir,
     load_config,
+    parse_item_line,
     parse_progress_line,
     save_config,
 )
@@ -386,6 +394,60 @@ class TestSpotifySupport(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             handle_spotify("https://open.spotify.com/playlist/abc", Path("/tmp/out"))
         self.assertEqual(ctx.exception.code, 1)
+
+
+class TestEmbeddedBackendAndCancel(unittest.TestCase):
+    def test_run_download_respects_cancel_event_immediately(self):
+        ev = threading.Event()
+        ev.set()
+        with self.assertRaises(DownloadCancelled):
+            run_download("https://youtube.com/watch?v=abc", out_dir="/tmp/out", cancel_event=ev)
+
+    def test_progress_hook_raises_when_cancelled(self):
+        import yt2mp3
+
+        ev = threading.Event()
+        ev.set()
+        yt2mp3._active_cancel_event = ev
+        try:
+            with self.assertRaises(DownloadCancelled):
+                progress_hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 100})
+        finally:
+            yt2mp3._active_cancel_event = None
+
+    def test_gui_log_stream_splits_lines(self):
+        lines = []
+        stream = _GuiLogStream(lines.append)
+        stream.write("pierwsza\ndru")
+        stream.write("ga\r\ntrzecia")
+        stream.flush()
+        self.assertEqual(lines, ["pierwsza", "druga", "trzecia"])
+
+    def test_get_app_dir_frozen_uses_executable_parent(self):
+        with patch.object(sys, "frozen", True, create=True), patch.object(
+            sys, "executable", r"C:\AI\mp3\dist\yt2mp3_gui.exe"
+        ):
+            self.assertEqual(get_app_dir(), Path(r"C:\AI\mp3\dist").resolve())
+
+    def test_parse_item_line(self):
+        self.assertEqual(parse_item_line("[item] 3/66"), {"index": 3, "total": 66, "name": ""})
+        self.assertEqual(
+            parse_item_line("[item] 2/5  02 - Intro.mp3"),
+            {"index": 2, "total": 5, "name": "02 - Intro.mp3"},
+        )
+        self.assertIsNone(parse_item_line("[download] 50.0% of 10MiB at 1MiB/s ETA 00:05 song.webm"))
+
+    def test_postprocessor_hook_raises_when_cancelled(self):
+        import yt2mp3
+
+        ev = threading.Event()
+        ev.set()
+        yt2mp3._active_cancel_event = ev
+        try:
+            with self.assertRaises(DownloadCancelled):
+                postprocessor_hook({"status": "started"})
+        finally:
+            yt2mp3._active_cancel_event = None
 
 
 if __name__ == "__main__":
