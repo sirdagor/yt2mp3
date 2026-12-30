@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 yt2mp3.py
-Pobiera audio z YouTube i zapisuje jako MP3 (VBR, q=0) za pomocą yt-dlp + ffmpeg.
+Pobiera audio/wideo z dowolnego serwisu obsługiwanego przez yt-dlp i zapisuje jako MP3 (VBR q=0) lub MP4.
+Obsługuje YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych serwisów.
 
 Wymagania:
     pip install yt-dlp
@@ -15,7 +16,6 @@ Uruchomienie:
 
 import argparse
 from collections import deque
-import glob
 import html as html_lib
 import importlib.util
 import json
@@ -168,6 +168,8 @@ def safe_name(name, max_len=150):
 
 def build_metadata_args(metadata):
     """Zwraca listę argumentów ffmpeg -metadata na podstawie dict metadanych."""
+    if not metadata:
+        return []
     args = []
     mapping = {
         "title": "title",
@@ -418,7 +420,8 @@ def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False,
     cmd += ["-id3v2_version", "3"]
     cmd += [str(tmp_path)]
     subprocess.run(cmd, check=True, **_no_window_kwargs())
-    tmp_path.replace(audio_path)
+    if tmp_path.exists():
+        tmp_path.replace(audio_path)
 
 
 def embed_metadata_only(path, metadata, ffmpeg_path=None):
@@ -432,7 +435,8 @@ def embed_metadata_only(path, metadata, ffmpeg_path=None):
     cmd += ["-id3v2_version", "3"]
     cmd += [str(tmp_path)]
     subprocess.run(cmd, check=True, **_no_window_kwargs())
-    tmp_path.replace(path)
+    if tmp_path.exists():
+        tmp_path.replace(path)
 def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=None, normalize=False, metadata=None):
     total = len(segments)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
@@ -509,15 +513,6 @@ def is_twitch_url(url):
     except ValueError:
         return False
     return host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}
-
-
-def is_kick_url(url):
-    """Zwraca True, jeśli URL należy do Kick (kick.com)."""
-    try:
-        host = urlparse((url or "").strip()).netloc.lower()
-    except ValueError:
-        return False
-    return host in {"kick.com", "www.kick.com"}
 
 
 def _format_download_error(url, err):
@@ -1092,6 +1087,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         )
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
+        _apply_metadata_to_folder(movie_dir, metadata, ffmpeg_path)
         print(f"Gotowe: rozdziały zapisano do {movie_dir}")
         return
 
@@ -1133,26 +1129,32 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         label = "MP4" if media_format == "mp4" else "MP3"
         print(f"Gotowe: pojedynczy plik {label} zapisano w {out_root}")
 
-        if embed_thumbnail and media_format == "mp3" and cover_path and cover_path.exists():
-            # Znajdź najnowszy plik MP3 w out_root (wygenerowany przez powyższe pobranie)
+        if media_format == "mp3":
             mp3_files = sorted(out_root.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
             if mp3_files:
                 latest_mp3 = mp3_files[0]
                 try:
-                    embed_cover_audio(latest_mp3, cover_path, ffmpeg_path=ffmpeg_path, normalize=normalize, metadata=metadata)
-                    print(f"[cover] Osadzono okładkę w {latest_mp3.name}", flush=True)
+                    if cover_path and cover_path.exists():
+                        embed_cover_audio(latest_mp3, cover_path, ffmpeg_path=ffmpeg_path, normalize=normalize, metadata=metadata)
+                        print(f"[cover] Osadzono okładkę i metadane w {latest_mp3.name}", flush=True)
+                    elif metadata:
+                        embed_metadata_only(latest_mp3, metadata, ffmpeg_path=ffmpeg_path)
+                        print(f"[meta] Osadzono metadane w {latest_mp3.name}", flush=True)
                 except subprocess.CalledProcessError as e:
-                    print(f"UWAGA: Nie udało się osadzić okładki: {e}", flush=True)
+                    print(f"UWAGA: Nie udało się osadzić metadanych/okładki: {e}", flush=True)
 
-        if media_format == "mp3" and metadata:
-            # Zastosuj metadane do najnowszego pliku MP3 w out_root (bez przekodowania)
-            mp3_files = sorted(out_root.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if mp3_files:
-                try:
-                    embed_metadata_only(mp3_files[0], metadata, ffmpeg_path=ffmpeg_path)
-                    print(f"[meta] Osadzono metadane w {mp3_files[0].name}", flush=True)
-                except subprocess.CalledProcessError as e:
-                    print(f"UWAGA: Nie udało się osadzić metadanych: {e}", flush=True)
+
+def _apply_metadata_to_folder(folder, metadata, ffmpeg_path=None):
+    """Stosuje metadane do wszystkich plików MP3 w folderze (bez przekodowania)."""
+    if not metadata:
+        return
+    mp3_files = sorted(folder.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for mp3_file in mp3_files:
+        try:
+            embed_metadata_only(mp3_file, metadata, ffmpeg_path=ffmpeg_path)
+            print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
+        except subprocess.CalledProcessError as e:
+            print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
 
 
 def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None):
@@ -1185,6 +1187,7 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
+    _apply_metadata_to_folder(playlist_dir, metadata, ffmpeg_path)
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
@@ -1210,7 +1213,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             die(f"Nie można utworzyć katalogu {out_root}: {e}")
 
         if is_spotify_url(url):
-            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format)
+            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata)
             return
 
         noplaylist = playlist_mode == "single"

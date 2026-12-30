@@ -63,6 +63,11 @@ from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     DownloadCancelled,
     _YdlLogger,
     _format_download_error,
+    _apply_metadata_to_folder,
+    _parse_description_metadata,
+    build_metadata_args,
+    cut_with_ffmpeg,
+    embed_metadata_only,
     extract_metadata_from_info,
     get_spotify_resource_type,
     handle_spotify,
@@ -701,6 +706,153 @@ https://cdn.example.com/stream_2.ts
             )
             self.assertTrue(res)
             mock_twitch_rec.assert_called_once()
+
+
+
+
+class TestBuildMetadataArgs(unittest.TestCase):
+    def test_full_metadata(self):
+        meta = {
+            "title": "Tytuł",
+            "artist": "Artysta",
+            "album": "Album",
+            "genre": "Rock",
+            "date": "2024",
+            "composer": "Kompozytor",
+            "comment": "Komentarz",
+            "track": "1",
+        }
+        args = build_metadata_args(meta)
+        self.assertIn("-metadata", args)
+        self.assertIn("title=Tytuł", args)
+        self.assertIn("artist=Artysta", args)
+        self.assertIn("album=Album", args)
+        self.assertIn("genre=Rock", args)
+        self.assertIn("date=2024", args)
+        self.assertIn("composer=Kompozytor", args)
+        self.assertIn("comment=Komentarz", args)
+        self.assertIn("track=1", args)
+
+    def test_empty_metadata(self):
+        self.assertEqual(build_metadata_args({}), [])
+        self.assertEqual(build_metadata_args(None), [])
+
+    def test_partial_metadata(self):
+        args = build_metadata_args({"artist": "Solo", "title": ""})
+        self.assertIn("artist=Solo", args)
+        self.assertNotIn("title=", args)
+
+
+class TestEmbedMetadataOnly(unittest.TestCase):
+    @patch("yt2mp3.subprocess.run")
+    def test_embed_metadata_calls_ffmpeg(self, mock_run):
+        from pathlib import Path
+
+        mp3_path = Path("/tmp/test.mp3")
+        meta = {"title": "Tytuł", "artist": "Artysta"}
+        embed_metadata_only(mp3_path, meta, ffmpeg_path="/usr/bin/ffmpeg")
+
+        mock_run.assert_called_once()
+        cmd = mock_run.call_args[0][0]
+        self.assertIn("/usr/bin/ffmpeg", cmd)
+        self.assertIn("-c", cmd)
+        self.assertIn("copy", cmd)
+        self.assertIn("title=Tytuł", cmd)
+        self.assertIn("artist=Artysta", cmd)
+        self.assertIn("-id3v2_version", cmd)
+        self.assertIn("3", cmd)
+        self.assertIn(str(mp3_path), cmd)
+        self.assertTrue(str(mp3_path) + ".tmp_meta" in cmd)
+
+
+class TestApplyMetadataToFolder(unittest.TestCase):
+    @patch("yt2mp3.embed_metadata_only")
+    def test_apply_metadata_to_folder(self, mock_embed):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "a.mp3").write_bytes(b"audio")
+            (folder / "b.mp3").write_bytes(b"audio")
+            (folder / "c.txt").write_bytes(b"text")
+
+            meta = {"artist": "Artysta", "title": "Tytuł"}
+            _apply_metadata_to_folder(folder, meta, ffmpeg_path="ffmpeg")
+
+            self.assertEqual(mock_embed.call_count, 2)
+            for call in mock_embed.call_args_list:
+                path_arg = call[0][0]
+                self.assertTrue(str(path_arg).endswith(".mp3"))
+
+    @patch("yt2mp3.embed_metadata_only")
+    def test_apply_metadata_to_folder_empty_metadata(self, mock_embed):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folder = Path(tmpdir)
+            (folder / "a.mp3").write_bytes(b"audio")
+
+            _apply_metadata_to_folder(folder, None, ffmpeg_path="ffmpeg")
+            _apply_metadata_to_folder(folder, {}, ffmpeg_path="ffmpeg")
+
+            mock_embed.assert_not_called()
+
+
+class TestCutWithFFmpegMetadata(unittest.TestCase):
+    @patch("yt2mp3.subprocess.run")
+    def test_cut_with_metadata_and_cover(self, mock_run):
+        from pathlib import Path
+
+        full = Path("/tmp/full.webm")
+        out_dir = Path("/tmp/out")
+        segments = [(0, "Intro"), (30, "Utwor")]
+        meta = {"artist": "Artysta", "title": "Tytuł"}
+
+        with patch("yt2mp3.Path.mkdir"):
+            cut_with_ffmpeg(full, segments, out_dir, ffmpeg_path="ffmpeg", normalize=True, metadata=meta)
+
+        self.assertEqual(mock_run.call_count, 2)
+        cmd = mock_run.call_args[0][0]
+        self.assertIn("ffmpeg", cmd)
+        self.assertIn("-af", cmd)
+        self.assertIn("loudnorm=I=-16:LRA=11:TP=-1.5", cmd)
+        self.assertIn("artist=Artysta", cmd)
+        self.assertIn("title=Tytuł", cmd)
+        self.assertNotIn("-c:v", cmd)
+
+
+class TestParseDescriptionMetadata(unittest.TestCase):
+    def test_key_value_patterns(self):
+        desc = "Artist: Daft Punk\nAlbum: Discovery\nGenre: Electronic\nYear: 2001"
+        meta = _parse_description_metadata(desc)
+        self.assertEqual(meta["artist"], "Daft Punk")
+        self.assertEqual(meta["album"], "Discovery")
+        self.assertEqual(meta["genre"], "Electronic")
+        self.assertEqual(meta["date"], "2001")
+
+    def test_polish_patterns(self):
+        desc = "Wykonawca: Ralph Kaminski\nPłyta: Obcieka\nGatunek: Pop\nRok: 2020"
+        meta = _parse_description_metadata(desc)
+        self.assertEqual(meta["artist"], "Ralph Kaminski")
+        self.assertEqual(meta["album"], "Obcieka")
+        self.assertEqual(meta["genre"], "Pop")
+        self.assertEqual(meta["date"], "2020")
+
+    def test_copyright_year(self):
+        desc = "\u2117 2023 Warner Music"
+        meta = _parse_description_metadata(desc)
+        self.assertEqual(meta["date"], "2023")
+
+    def test_empty(self):
+        self.assertEqual(_parse_description_metadata(""), {})
+        self.assertEqual(_parse_description_metadata(None), {})
+
+    def test_first_line_artist(self):
+        desc = "Radiohead - Karma Police\nAlbum: OK Computer"
+        meta = _parse_description_metadata(desc)
+        self.assertEqual(meta["artist"], "Radiohead")
 
 
 if __name__ == "__main__":

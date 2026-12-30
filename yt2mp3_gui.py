@@ -4,6 +4,7 @@
 yt2mp3_gui.py
 Nowoczesny desktopowy GUI (tkinter/ttk) dla yt2mp3 — działa na Windows i Linux.
 Backend yt2mp3 jest wbudowany bezpośrednio przez import (działa również jako .exe z PyInstallera).
+Obsługuje YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych serwisów przez yt-dlp.
 
 Uruchomienie:
     python yt2mp3_gui.py
@@ -231,7 +232,11 @@ TRANSLATIONS = {
     },
 }
 
-SUPPORTED_LANGS = {"en": "🇺🇸 English", "es": "🇪🇸 Español", "pl": "🇵🇱 Polski"}
+SUPPORTED_LANGS = {
+    "en": {"flag": "🇺🇸", "name": "English"},
+    "es": {"flag": "🇪🇸", "name": "Español"},
+    "pl": {"flag": "🇵🇱", "name": "Polski"},
+}
 
 
 def t(key, lang="en", **kwargs):
@@ -287,7 +292,7 @@ def parse_live_progress_line(line):
     }
 
 
-def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3", embed_thumbnail=True, normalize=False):
+def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3", embed_thumbnail=True, normalize=False, metadata=None):
     """Buduje listę argumentów CLI dla yt2mp3.py na podstawie wybranego trybu i formatu."""
     cmd = [python_exe or sys.executable, str(cli_script), url, "--out", out]
     if playlist_mode == "single":
@@ -300,6 +305,17 @@ def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=Non
         cmd.append("--no-thumbnail")
     if normalize:
         cmd.append("--normalize")
+    if metadata:
+        if metadata.get("artist"):
+            cmd.extend(["--artist", metadata["artist"]])
+        if metadata.get("album"):
+            cmd.extend(["--album", metadata["album"]])
+        if metadata.get("genre"):
+            cmd.extend(["--genre", metadata["genre"]])
+        if metadata.get("date"):
+            cmd.extend(["--year", metadata["date"]])
+        if metadata.get("comment"):
+            cmd.extend(["--comment", metadata["comment"]])
     return cmd
 
 
@@ -368,7 +384,8 @@ class Yt2Mp3Gui:
 
     def __init__(self, root):
         self.root = root
-        self.lang = self.config.get("lang", "en") if hasattr(self, "config") else "en"
+        self.config = load_config(CONFIG_FILE)
+        self.lang = self.config.get("lang", "en")
         self.root.title(t("app_title", self.lang))
         self.root.geometry("820x640")
         self.root.minsize(680, 520)
@@ -378,9 +395,6 @@ class Yt2Mp3Gui:
         self.cancel_event = threading.Event()
         self.current_item = None
         self.total_items = None
-        self.config = load_config(CONFIG_FILE)
-        self.lang = self.config.get("lang", "en")
-        self.root.title(t("app_title", self.lang))
 
         self._setup_styles()
         self._build_ui()
@@ -559,7 +573,7 @@ class Yt2Mp3Gui:
         next_idx = (langs.index(current) + 1) % len(langs)
         self.lang = langs[next_idx]
         self.theme_btn.configure(text=t("theme_dark", self.lang) if self.theme_var.get() == "dark" else t("theme_light", self.lang))
-        self.lang_btn.configure(text=SUPPORTED_LANGS[self.lang])
+        self.lang_btn.configure(text=f"{SUPPORTED_LANGS[self.lang]['flag']} {SUPPORTED_LANGS[self.lang]['name']}")
         self.root.title(t("app_title", self.lang))
         self.config["lang"] = self.lang
         save_config(CONFIG_FILE, self.config)
@@ -686,7 +700,6 @@ class Yt2Mp3Gui:
             lbl.pack(side="left", padx=(0, 4))
             ent = ttk.Entry(meta_row, textvariable=var, style="Modern.TEntry", width=18)
             ent.pack(side="left", padx=(0, 10))
-            ent.insert(0, placeholder) if False else None  # placeholder nie jest wspierane natywnie, pomijamy
 
         # Karta 2: Folder docelowy
         folder_card, folder_inner = self._make_card(container)
@@ -736,7 +749,7 @@ class Yt2Mp3Gui:
         self.lang_var = tk.StringVar(value=self.lang)
         self.lang_btn = ttk.Button(
             action_row,
-            text=f"{SUPPORTED_LANGS[self.lang]}",
+            text=f"{SUPPORTED_LANGS[self.lang]['flag']} {SUPPORTED_LANGS[self.lang]['name']}",
             style="Secondary.TButton",
             command=self._toggle_lang,
         )
