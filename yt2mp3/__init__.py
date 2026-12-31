@@ -1028,10 +1028,13 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
         ydl.download([url])
     # Osadź metadane per utwór: tytuł z wpisu playlisty, artysta wyciągnięty z "Artist - Title",
     # album = nazwa playlisty, numer utworu z indeksu.
-    mp3_files = sorted(playlist_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
-    for idx, mp3_file in enumerate(mp3_files):
+    playlist_files = sorted(playlist_dir.glob(f"*.{media_format}"), key=lambda p: p.stat().st_mtime)
+    for idx, mp3_file in enumerate(playlist_files):
         entry = entries[idx] if idx < len(entries) else {}
-        entry_title = entry.get("title") or mp3_file.stem
+        entry_title = entry.get("title") or ""
+        if not entry_title:
+            # Fallback do nazwy pliku bez prowadzącego numeru "NN - "
+            entry_title = re.sub(r"^\d+\s*[-–]\s*", "", mp3_file.stem).strip()
         # Wyciągnij artystę z tytułu "Artist - Title"
         entry_artist = ""
         if " - " in entry_title:
@@ -1044,8 +1047,15 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
         track_metadata["album"] = playlist_title
         track_metadata["track"] = str(idx + 1)
         try:
-            embed_metadata_only(mp3_file, track_metadata, ffmpeg_path=ffmpeg_path)
-            print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
+            if cover_path and cover_path.exists() and _is_audio_format(media_format):
+                embed_cover_audio(
+                    mp3_file, cover_path, ffmpeg_path=ffmpeg_path,
+                    normalize=normalize, metadata=track_metadata,
+                )
+                print(f"[cover] Osadzono okładkę i metadane w {mp3_file.name}", flush=True)
+            elif track_metadata:
+                embed_metadata_only(mp3_file, track_metadata, ffmpeg_path=ffmpeg_path)
+                print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
         except subprocess.CalledProcessError as e:
             print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
