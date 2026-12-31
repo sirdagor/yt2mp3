@@ -1061,8 +1061,7 @@ class Yt2Mp3Gui:
         except OSError as e:
             messagebox.showerror("Błąd", f"Nie można otworzyć folderu: {e}")
 
-    def _log(self, text):
-        tag = classify_log_tag(text)
+    def _log(self, text, tag="normal"):
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
         self.log.see("end")
@@ -1243,6 +1242,9 @@ class Yt2Mp3Gui:
                 else ""
             )
             self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
+        elif "@url:" in line and ("DuckDuckGo" in line or "Context Warnings" in line):
+            # DuckDuckGo / kontekstowe ostrzeżenia — nie błędy, nie zaśmiecają logu.
+            return
         else:
             self._log(line)
 
