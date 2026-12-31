@@ -108,6 +108,7 @@ TRANSLATIONS = {
         "fmt_webm": "Video (WebM)",
         "opt_cover": "Embed cover (ID3)",
         "opt_norm": "Normalize loudness (loudnorm)",
+        "workers_enable": "Use threads for playlists",
         "folder_label": "Destination folder",
         "folder_browse": "Browse…",
         "folder_open": "Open folder",
@@ -150,6 +151,7 @@ TRANSLATIONS = {
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
         "workers": "Wątki:",
+        "workers_enable": "Użyj wątków dla playlisty",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -220,6 +222,7 @@ TRANSLATIONS = {
         "user_agent_label": "User-Agent",
         "user_agent_help": "User-Agent personalizado (vacío = rotación)",
         "skip_existing": "Omitir archivos existentes",
+        "workers_enable": "Usar hilos para listas de reproducción",
         "retag": "Retaggear archivo existente",
         "history_tab": "Historial",
         "history_empty": "Sin historial de descargas",
@@ -291,6 +294,7 @@ TRANSLATIONS = {
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
         "workers": "Wątki:",
+        "workers_enable": "Użyj wątków dla playlisty",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -734,6 +738,7 @@ class Yt2Mp3Gui:
         mode_row.pack(fill="x")
         ttk.Label(mode_row, text=t("mode_label", self.lang), style="Muted.TLabel").pack(side="left", padx=(0, 10))
         self.playlist_mode_var = tk.StringVar(value=self.config.get("playlist_mode", "auto"))
+        self.playlist_mode_var.trace_add("write", self._toggle_workers_checkbox)
         for value, key in (
             ("auto", "mode_auto"),
             ("single", "mode_single"),
@@ -803,18 +808,26 @@ class Yt2Mp3Gui:
             variable=self.skip_existing_var,
             style="Modern.TCheckbutton",
         ).pack(side="left", padx=(16, 0))
-        ttk.Label(options_row, text=t("workers", self.lang), style="Muted.TLabel").pack(
-            side="left", padx=(16, 4)
+        self.workers_enabled_var = tk.BooleanVar(value=self.config.get("workers_enabled", False))
+        self.workers_checkbox = ttk.Checkbutton(
+            options_row,
+            text=t("workers_enable", self.lang),
+            variable=self.workers_enabled_var,
+            command=self._toggle_workers_spinbox,
+            style="Modern.TCheckbutton",
         )
+        self.workers_checkbox.pack(side="left", padx=(16, 4))
         self.workers_var = tk.IntVar(value=self.config.get("workers", 4))
-        ttk.Spinbox(
+        self.workers_spinbox = ttk.Spinbox(
             options_row,
             from_=1,
             to=16,
             textvariable=self.workers_var,
             width=4,
             style="Modern.TEntry",
-        ).pack(side="left")
+        )
+        self.workers_spinbox.pack(side="left")
+        self._toggle_workers_spinbox()
 
         # Proxy and user-agent fields
         proxy_row = ttk.Frame(url_inner, style="CardInner.TFrame")
@@ -1325,6 +1338,23 @@ class Yt2Mp3Gui:
         else:
             self.meta_frame.pack_forget()
 
+    def _toggle_workers_checkbox(self, *args):
+        """Enables the workers checkbox only when playlist mode is selected."""
+        mode = self.playlist_mode_var.get()
+        if mode == "playlist":
+            self.workers_checkbox.configure(state="normal")
+        else:
+            self.workers_checkbox.configure(state="disabled")
+            self.workers_enabled_var.set(False)
+        self._toggle_workers_spinbox()
+
+    def _toggle_workers_spinbox(self):
+        """Enables the workers spinbox only when the checkbox is checked."""
+        if self.workers_enabled_var.get():
+            self.workers_spinbox.configure(state="normal")
+        else:
+            self.workers_spinbox.configure(state="disabled")
+
     def _start_download(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
             return
@@ -1370,6 +1400,7 @@ class Yt2Mp3Gui:
                 "normalize": normalize,
                 "skip_existing": skip_existing,
                 "workers": self.workers_var.get(),
+                "workers_enabled": self.workers_enabled_var.get(),
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
                 "proxy": self.proxy_var.get(),
@@ -1408,7 +1439,7 @@ class Yt2Mp3Gui:
                 "normalize": normalize,
                 "metadata": metadata,
                 "skip_existing": skip_existing,
-                "max_workers": self.workers_var.get(),
+                "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
             },
             daemon=True,
         )
@@ -1516,7 +1547,7 @@ class Yt2Mp3Gui:
                 "metadata": metadata,
                 "skip_existing": False,
                 "retag": True,
-                "max_workers": self.workers_var.get(),
+                "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
             },
             daemon=True,
         )
