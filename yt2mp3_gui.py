@@ -509,6 +509,24 @@ class Yt2Mp3Gui:
         )
 
         style.configure(
+            "Modern.TCombobox",
+            fieldbackground=PALETTE["input_bg"],
+            background=PALETTE["input_bg"],
+            foreground=PALETTE["fg"],
+            arrowcolor=PALETTE["info"],
+            bordercolor=PALETTE["border"],
+            lightcolor=PALETTE["border"],
+            darkcolor=PALETTE["border"],
+            padding=(6, 4),
+        )
+        style.map(
+            "Modern.TCombobox",
+            fieldbackground=[("readonly", PALETTE["input_bg"]), ("focus", PALETTE["input_bg"])],
+            foreground=[("readonly", PALETTE["fg"]), ("focus", PALETTE["fg"])],
+            background=[("readonly", PALETTE["card"]), ("focus", PALETTE["card"])],
+        )
+
+        style.configure(
             "Modern.TRadiobutton",
             background=PALETTE["card"],
             foreground=PALETTE["fg"],
@@ -750,6 +768,7 @@ class Yt2Mp3Gui:
             values=[t(key, self.lang) for _, key in self.format_choices],
             width=22,
             state="readonly",
+            style="Modern.TCombobox",
         )
         self.format_combo.pack(side="left")
         # Bind format change to download button label update.
@@ -808,6 +827,7 @@ class Yt2Mp3Gui:
                 "http://127.0.0.1:8180",
             ],
             width=25,
+            style="Modern.TCombobox",
         )
         self.proxy_combo.pack(side="left", padx=(0, 10))
         self._toggle_proxy()
@@ -829,6 +849,7 @@ class Yt2Mp3Gui:
             values=ua_labels,
             width=25,
             state="readonly" if self.user_agent_enabled_var.get() else "disabled",
+            style="Modern.TCombobox",
         )
         self.user_agent_combo.pack(side="left")
         # If the stored value doesn't match any description (e.g. older config with raw UA),
