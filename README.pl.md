@@ -80,19 +80,19 @@ python C:\AI\mp3\yt2mp3_gui.py
 ### CLI
 
 ```powershell
-python C:\AI\mp3\yt2mp3.py "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --out D:\Muzyka "https://youtube.com/playlist?list=..."
-python C:\AI\mp3\yt2mp3.py --no-playlist "https://youtube.com/watch?v=...&list=..."
-python C:\AI\mp3\yt2mp3.py --playlist "https://youtube.com/watch?v=...&list=RD..."
-python C:\AI\mp3\yt2mp3.py "https://open.spotify.com/track/..."
-python C:\AI\mp3\yt2mp3.py --no-thumbnail --normalize "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py "https://kick.com/..."
-python C:\AI\mp3\yt2mp3.py --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --format mp4 "https://vimeo.com/..."
-python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
-python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
+python -m yt2mp3 "https://youtube.com/watch?v=..."
+python -m yt2mp3 --out D:\Muzyka "https://youtube.com/playlist?list=..."
+python -m yt2mp3 --no-playlist "https://youtube.com/watch?v=...&list=..."
+python -m yt2mp3 --playlist "https://youtube.com/watch?v=...&list=RD..."
+python -m yt2mp3 "https://open.spotify.com/track/..."
+python -m yt2mp3 --no-thumbnail --normalize "https://youtube.com/watch?v=..."
+python -m yt2mp3 "https://kick.com/..."
+python -m yt2mp3 --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
+python -m yt2mp3 --format mp4 "https://vimeo.com/..."
+python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+python -m yt2mp3 --urls-file urls.txt
+python -m yt2mp3 --skip-existing --force "https://youtube.com/watch?v=..."
+python -m yt2mp3 --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
 ```
 
 ## Budowanie samodzielnego .exe (tylko Windows)
@@ -128,25 +128,25 @@ Całe audio z YouTube kodowane jest przez `libmp3lame -q:a 0` (najwyższa jakoś
 ### Plik z wieloma URL-ami (`--urls-file`)
 Przetwórz wiele URLi z pliku tekstowego (po jednym w linii):
 ```powershell
-python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
+python -m yt2mp3 --urls-file urls.txt
 ```
 
 ### Detekcja duplikatów (`--skip-existing` / `--force`)
 Pomiń pobieranie jeśli plik już istnieje. `--force` nadpisuje istniejące:
 ```powershell
-python C:\AI\mp3\yt2mp3.py --skip-existing "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
+python -m yt2mp3 --skip-existing "https://youtube.com/watch?v=..."
+python -m yt2mp3 --skip-existing --force "https://youtube.com/watch?v=..."
 ```
 
 ### Ponowne tagowanie (`--retag`)
 Nadaj/aktualizuj metadady w istniejącym pliku bez ponownego pobierania:
 ```powershell
-python C:\AI\mp3\yt2mp3.py --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
+python -m yt2mp3 --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album"
 ```
 
 ### Proxy i User-Agent (`--proxy` / `--user-agent`)
 ```powershell
-python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
 ```
 
 ### Historia pobrań (`downloads.json`)
@@ -158,7 +158,7 @@ Użytek osobisty. `yt-dlp`, `ffmpeg` i `spotdl` zachowują swoje własne licencj
 
 ## Testy
 
-Testy jednostkowe znajdują się w `tests/unit_tests.py` (42 testy) i pokrywają:
+Testy jednostkowe znajdują się w `tests/unit_tests.py` (80 testów) i pokrywają:
 
 - `time_to_seconds` — parsowanie MM:SS i HH:MM:SS
 - `safe_name` — znaki niedozwolone w Windows, obcinanie, pusty/None

@@ -79,19 +79,19 @@ python C:\AI\mp3\yt2mp3_gui.py
 ### CLI
 
 ```powershell
-python C:\AI\mp3\yt2mp3.py "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --out D:\Muzyka "https://youtube.com/playlist?list=..."
-python C:\AI\mp3\yt2mp3.py --no-playlist "https://youtube.com/watch?v=...&list=..."
-python C:\AI\mp3\yt2mp3.py --playlist "https://youtube.com/watch?v=...&list=RD..."
-python C:\AI\mp3\yt2mp3.py "https://open.spotify.com/track/..."
-python C:\AI\mp3\yt2mp3.py --no-thumbnail --normalize "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py "https://kick.com/..."
-python C:\AI\mp3\yt2mp3.py --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --format mp4 "https://vimeo.com/..."
-python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
-python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --retag downloaded_song.mp3 --artist "Nowy Artysta" --album "Nowy Album"
+python -m yt2mp3 "https://youtube.com/watch?v=..."
+python -m yt2mp3 --out D:\Muzyka "https://youtube.com/playlist?list=..."
+python -m yt2mp3 --no-playlist "https://youtube.com/watch?v=...&list=..."
+python -m yt2mp3 --playlist "https://youtube.com/watch?v=...&list=RD..."
+python -m yt2mp3 "https://open.spotify.com/track/..."
+python -m yt2mp3 --no-thumbnail --normalize "https://youtube.com/watch?v=..."
+python -m yt2mp3 "https://kick.com/..."
+python -m yt2mp3 --artist "Artysta" --album "Album" --genre "Rock" --year 2024 --comment "Ulubione" "https://youtube.com/watch?v=..."
+python -m yt2mp3 --format mp4 "https://vimeo.com/..."
+python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+python -m yt2mp3 --urls-file urls.txt
+python -m yt2mp3 --skip-existing --force "https://youtube.com/watch?v=..."
+python -m yt2mp3 --retag downloaded_song.mp3 --artist "Nowy Artysta" --album "Nowy Album"
 ```
 
 ## Build standalone .exe (Windows only)
@@ -127,26 +127,26 @@ All YouTube audio is encoded with `libmp3lame -q:a 0` (highest VBR quality).
 ### Batch URL file (`--urls-file`)
 Process multiple URLs from a text file (one per line):
 ```powershell
-python C:\AI\mp3\yt2mp3.py --urls-file urls.txt
+python -m yt2mp3 --urls-file urls.txt
 ```
 
 ### Duplicate detection (`--skip-existing` / `--force`)
 Skip download if a file with the same title/artist already exists in the output folder. `--force` overwrites existing files:
 ```powershell
-python C:\AI\mp3\yt2mp3.py --skip-existing "https://youtube.com/watch?v=..."
-python C:\AI\mp3\yt2mp3.py --skip-existing --force "https://youtube.com/watch?v=..."
+python -m yt2mp3 --skip-existing "https://youtube.com/watch?v=..."
+python -m yt2mp3 --skip-existing --force "https://youtube.com/watch?v=..."
 ```
 
 ### Retag existing file (`--retag`)
 Update metadata (artist, album, genre, year, comment) and optionally cover art in an existing MP3/MP4 without re-downloading:
 ```powershell
-python C:\AI\mp3\yt2mp3.py --retag downloaded_song.mp3 --artist "New Artist" --album "New Album"
+python -m yt2mp3 --retag downloaded_song.mp3 --artist "New Artist" --album "New Album"
 ```
 
 ### Proxy and User-Agent (`--proxy` / `--user-agent`)
 Bypass YouTube restrictions via proxy server and rotated User-Agent:
 ```powershell
-python C:\AI\mp3\yt2mp3.py --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
+python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
 ```
 
 ### Download history (`downloads.json`)
@@ -158,7 +158,7 @@ Personal use. yt-dlp, ffmpeg, and spotdl retain their own licenses.
 
 ## Tests
 
-Unit tests live in `tests/unit_tests.py` (42 tests) and cover:
+Unit tests live in `tests/unit_tests.py` (80 tests) and cover:
 
 - `time_to_seconds` — MM:SS and HH:MM:SS parsing
 - `safe_name` — Windows-invalid characters, truncation, empty/None
