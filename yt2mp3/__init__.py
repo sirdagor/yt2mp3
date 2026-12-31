@@ -16,6 +16,7 @@ are re-exported for compatibility with GUI (yt2mp3_gui.py) and tests.
 
 import argparse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import html as html_lib
 import importlib.util
 import json
@@ -81,6 +82,10 @@ _current_playlist_total = None
 _last_item_reported = None
 _last_progress = {}
 
+# ── Locki dla bezpieczeństwa wątków (równoległe pobieranie playlist) ──
+_HISTORY_LOCK = threading.Lock()
+_PROGRESS_LOCK = threading.Lock()
+
 # ── Download history (global HISTORY_FILE — tests patch yt2mp3.HISTORY_FILE) ──
 HISTORY_FILE = DEFAULT_OUT / "downloads.json"
 
@@ -89,21 +94,22 @@ def append_history(record):
     """Adds a download record to the history file (downloads.json)."""
     try:
         HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        history = []
-        if HISTORY_FILE.exists():
-            try:
-                history = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-                if not isinstance(history, list):
+        with _HISTORY_LOCK:
+            history = []
+            if HISTORY_FILE.exists():
+                try:
+                    history = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+                    if not isinstance(history, list):
+                        history = []
+                except (json.JSONDecodeError, OSError):
                     history = []
-            except (json.JSONDecodeError, OSError):
-                history = []
-        history.append(record)
-        # Keep only the last 1000 records
-        history = history[-1000:]
-        HISTORY_FILE.write_text(
-            json.dumps(history, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+            history.append(record)
+            # Keep only the last 1000 records
+            history = history[-1000:]
+            HISTORY_FILE.write_text(
+                json.dumps(history, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
     except OSError:
         pass
 
@@ -125,29 +131,30 @@ class DownloadCancelled(Exception):
     """Raised when the user cancels the current download."""
 
 
-def _is_cancelled():
-    return _active_cancel_event is not None and _active_cancel_event.is_set()
+def _is_cancelled(cancel_event=None):
+    ev = cancel_event if cancel_event is not None else _active_cancel_event
+    return ev is not None and ev.is_set()
 
 
-def _check_cancelled():
-    if _is_cancelled():
+def _check_cancelled(cancel_event=None):
+    if _is_cancelled(cancel_event):
         raise DownloadCancelled("Anulowano przez użytkownika.")
 
 
 # ── yt-dlp hooks (patched by tests) ──
-def progress_hook(d):
+def progress_hook(d, cancel_event=None):
     """Displays yt-dlp download progress in console / GUI logs."""
-    global _last_item_reported
-    _check_cancelled()
+    _check_cancelled(cancel_event)
 
     info = d.get("info_dict") or {}
     idx = info.get("playlist_index")
     total = info.get("n_entries") or _current_playlist_total
     if idx and total:
         item_key = (int(idx), int(total))
-        if item_key != _last_item_reported:
-            _last_item_reported = item_key
-            print(f"[item] {item_key[0]}/{item_key[1]}", flush=True)
+        with _PROGRESS_LOCK:
+            if item_key != _last_item_reported:
+                _last_item_reported = item_key
+                print(f"[item] {item_key[0]}/{item_key[1]}", flush=True)
 
     status = d.get("status")
     if status == "downloading":
@@ -160,21 +167,25 @@ def progress_hook(d):
         speed_mb = speed / 1024 / 1024 if speed else 0
 
         key = filename
-        last = _last_progress.get(key)
         now = time.time()
+        with _PROGRESS_LOCK:
+            last = _last_progress.get(key)
 
         if is_live:
             downloaded_mb = downloaded / 1024 / 1024
             if last is not None and abs(downloaded_mb - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
                 return
-            _last_progress[key] = (downloaded_mb, now)
+            with _PROGRESS_LOCK:
+                _last_progress[key] = (downloaded_mb, now)
             print(f"[download] LIVE  {downloaded_mb:.2f}MiB at {speed_mb:.2f}MiB/s  {filename}", flush=True)
             return
 
         pct = (downloaded / total * 100) if total else 0.0
-        if last is not None and abs(pct - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
-            return
-        _last_progress[key] = (pct, now)
+        with _PROGRESS_LOCK:
+            last = _last_progress.get(key)
+            if last is not None and abs(pct - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
+                return
+            _last_progress[key] = (pct, now)
 
         eta_str = f"{eta:02d}:{(eta % 60):02d}" if eta else "--:--"
         total_mb = total / 1024 / 1024 if total else 0
@@ -185,7 +196,8 @@ def progress_hook(d):
     elif status == "finished":
         filename = Path(d.get("filename") or "").name
         print(f"[download] Zakończono pobieranie: {filename}")
-        _last_progress.pop(filename, None)
+        with _PROGRESS_LOCK:
+            _last_progress.pop(filename, None)
 
 
 def postprocessor_hook(d):
@@ -992,7 +1004,243 @@ def _apply_metadata_to_folder(folder, metadata, ffmpeg_path=None):
             print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
 
 
-def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None):
+def _make_entry_progress_hook(playlist_index, total, cancel_event=None):
+    """Zwraca progress_hook z wstrzykniętym playlist_index i n_entries dla jednego wpisu playlisty."""
+
+    def hook(d):
+        info = d.get("info_dict") or {}
+        info["playlist_index"] = playlist_index
+        info["n_entries"] = total
+        progress_hook(d, cancel_event=cancel_event)
+
+    return hook
+
+
+def _download_playlist_entry(
+    entry_url,
+    entry,
+    idx,
+    total,
+    playlist_dir,
+    ffmpeg_path,
+    media_format,
+    embed_thumbnail,
+    normalize,
+    metadata,
+    cover_path,
+    proxy,
+    user_agent,
+    cancel_event,
+):
+    """Pobiera jeden utwór z playlisty i osadza metadane / okładkę (własny wątek)."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise DownloadCancelled("Anulowano przez użytkownika.")
+
+    playlist_title = metadata.get("album", "playlist") if metadata else "playlist"
+
+    entry_title = entry.get("title") or ""
+    entry_metadata = dict(metadata or {})
+    entry_metadata["album"] = playlist_title
+    entry_metadata["track"] = str(idx + 1)
+
+    entry_artist = ""
+    if " - " in entry_title:
+        parts = entry_title.split(" - ", 1)
+        entry_artist = parts[0].strip()
+        entry_title = parts[1].strip()
+    entry_metadata["title"] = entry_title
+    entry_metadata["artist"] = entry_artist or entry_metadata.get("artist", "")
+
+    out_tmpl = str(playlist_dir / f"{idx + 1:02d} - %(title)s.%(ext)s")
+    opts = _build_ydl_opts(
+        out_tmpl,
+        media_format=media_format,
+        ffmpeg_path=ffmpeg_path,
+        embed_thumbnail=embed_thumbnail,
+        noplaylist=True,
+        metadata=entry_metadata,
+        proxy=proxy,
+        user_agent=user_agent,
+    )
+    opts["progress_hooks"] = [_make_entry_progress_hook(idx + 1, total, cancel_event)]
+    opts["postprocessor_hooks"] = [
+        lambda d: _check_cancelled(cancel_event)
+    ]
+
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([entry_url])
+
+    # Znajdź pobrany plik po unikalnym prefiksie indeksu (bez kolizji między wątkami)
+    prefix = f"{idx + 1:02d} - "
+    matching = sorted(
+        [p for p in playlist_dir.iterdir() if p.name.startswith(prefix) and p.is_file()],
+        key=lambda p: p.stat().st_mtime,
+    )
+    if not matching:
+        print(f"UWAGA: Nie znaleziono pobranego pliku dla utworu {idx + 1}/{total}", flush=True)
+        return
+
+    downloaded_file = matching[-1]
+
+    try:
+        if cover_path and cover_path.exists() and _is_audio_format(media_format):
+            embed_cover_audio(
+                downloaded_file,
+                cover_path,
+                ffmpeg_path=ffmpeg_path,
+                normalize=normalize,
+                metadata=entry_metadata,
+            )
+            print(f"[cover] Osadzono okładkę i metadane w {downloaded_file.name}", flush=True)
+        elif entry_metadata:
+            embed_metadata_only(downloaded_file, entry_metadata, ffmpeg_path=ffmpeg_path)
+            print(f"[meta] Osadzono metadane w {downloaded_file.name}", flush=True)
+    except subprocess.CalledProcessError as e:
+        print(f"UWAGA: Nie udało się osadzić metadanych w {downloaded_file.name}: {e}", flush=True)
+
+
+def _handle_playlist_sequential(
+    url,
+    entries,
+    playlist_dir,
+    ffmpeg_path=None,
+    media_format="mp3",
+    embed_thumbnail=False,
+    normalize=False,
+    metadata=None,
+    cover_path=None,
+    proxy=None,
+    user_agent=None,
+    cancel_event=None,
+):
+    """Sekwencyjne pobieranie playlisty (zachowanie historyczne, max_workers=1)."""
+    global _current_playlist_total, _last_item_reported
+    count = len(entries)
+    _current_playlist_total = count or None
+    _last_item_reported = None
+
+    opts = _build_ydl_opts(
+        str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
+        media_format=media_format,
+        ffmpeg_path=ffmpeg_path,
+        embed_thumbnail=embed_thumbnail,
+        noplaylist=False,
+        ignoreerrors=True,
+        metadata=metadata,
+        proxy=proxy,
+        user_agent=user_agent,
+    )
+    opts["progress_hooks"] = [progress_hook]
+    opts["postprocessor_hooks"] = [postprocessor_hook]
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([url])
+
+    # Osadź metadane per utwór
+    playlist_files = sorted(playlist_dir.glob(f"*.{media_format}"), key=lambda p: p.stat().st_mtime)
+    for idx, mp3_file in enumerate(playlist_files):
+        entry = entries[idx] if idx < len(entries) else {}
+        entry_title = entry.get("title") or ""
+        if not entry_title:
+            entry_title = re.sub(r"^\d+\s*[-–]\s*", "", mp3_file.stem).strip()
+        entry_artist = ""
+        if " - " in entry_title:
+            parts = entry_title.split(" - ", 1)
+            entry_artist = parts[0].strip()
+            entry_title = parts[1].strip()
+        track_metadata = dict(metadata or {})
+        track_metadata["title"] = entry_title
+        track_metadata["artist"] = entry_artist or track_metadata.get("artist", "")
+        track_metadata["album"] = metadata.get("album", "") if metadata else ""
+        track_metadata["track"] = str(idx + 1)
+        try:
+            if cover_path and cover_path.exists() and _is_audio_format(media_format):
+                embed_cover_audio(
+                    mp3_file, cover_path, ffmpeg_path=ffmpeg_path,
+                    normalize=normalize, metadata=track_metadata,
+                )
+                print(f"[cover] Osadzono okładkę i metadane w {mp3_file.name}", flush=True)
+            elif track_metadata:
+                embed_metadata_only(mp3_file, track_metadata, ffmpeg_path=ffmpeg_path)
+                print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
+        except subprocess.CalledProcessError as e:
+            print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
+
+
+def _handle_playlist_parallel(
+    url,
+    entries,
+    playlist_dir,
+    ffmpeg_path=None,
+    media_format="mp3",
+    embed_thumbnail=False,
+    normalize=False,
+    metadata=None,
+    cover_path=None,
+    proxy=None,
+    user_agent=None,
+    max_workers=4,
+    cancel_event=None,
+):
+    """Równoległe pobieranie wpisów playlisty przez ThreadPoolExecutor."""
+    total = len(entries)
+    _current_playlist_total = total or None
+    _last_item_reported = None
+
+    futures = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for idx, entry in enumerate(entries):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            entry_url = entry.get("url") or entry.get("webpage_url")
+            if not entry_url:
+                continue
+            future = executor.submit(
+                _download_playlist_entry,
+                entry_url,
+                entry,
+                idx,
+                total,
+                playlist_dir,
+                ffmpeg_path,
+                media_format,
+                embed_thumbnail,
+                normalize,
+                metadata,
+                cover_path,
+                proxy,
+                user_agent,
+                cancel_event,
+            )
+            futures[future] = idx
+
+        for future in as_completed(futures):
+            idx = futures[future]
+            if cancel_event is not None and cancel_event.is_set():
+                future.cancel()
+                continue
+            try:
+                future.result()
+            except DownloadCancelled:
+                print(f"UWAGA: Utwór {idx + 1}/{total} anulowany.", flush=True)
+            except Exception as e:
+                # Jeden błąd utworu nie przerywa całej playlisty
+                print(f"UWAGA: Błąd utworu {idx + 1}/{total}: {e}", flush=True)
+
+
+def handle_playlist(
+    url,
+    info,
+    out_root,
+    ffmpeg_path=None,
+    media_format="mp3",
+    embed_thumbnail=False,
+    normalize=False,
+    metadata=None,
+    proxy=None,
+    user_agent=None,
+    max_workers=1,
+    cancel_event=None,
+):
     global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
@@ -1011,58 +1259,43 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
     if embed_thumbnail and _is_audio_format(media_format):
         cover_path = download_thumbnail(info, playlist_dir, ffmpeg_path=ffmpeg_path)
 
-    opts = _build_ydl_opts(
-        str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
-        media_format=media_format,
-        ffmpeg_path=ffmpeg_path,
-        embed_thumbnail=embed_thumbnail,
-        noplaylist=False,
-        ignoreerrors=True,
-        metadata=metadata,
-        proxy=proxy,
-        user_agent=user_agent,
-    )
-    opts["progress_hooks"] = [progress_hook]
-    opts["postprocessor_hooks"] = [postprocessor_hook]
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([url])
-    # Osadź metadane per utwór: tytuł z wpisu playlisty, artysta wyciągnięty z "Artist - Title",
-    # album = nazwa playlisty, numer utworu z indeksu.
-    playlist_files = sorted(playlist_dir.glob(f"*.{media_format}"), key=lambda p: p.stat().st_mtime)
-    for idx, mp3_file in enumerate(playlist_files):
-        entry = entries[idx] if idx < len(entries) else {}
-        entry_title = entry.get("title") or ""
-        if not entry_title:
-            # Fallback do nazwy pliku bez prowadzącego numeru "NN - "
-            entry_title = re.sub(r"^\d+\s*[-–]\s*", "", mp3_file.stem).strip()
-        # Wyciągnij artystę z tytułu "Artist - Title"
-        entry_artist = ""
-        if " - " in entry_title:
-            parts = entry_title.split(" - ", 1)
-            entry_artist = parts[0].strip()
-            entry_title = parts[1].strip()
-        track_metadata = dict(metadata or {})
-        track_metadata["title"] = entry_title
-        track_metadata["artist"] = entry_artist or track_metadata.get("artist", "")
-        track_metadata["album"] = playlist_title
-        track_metadata["track"] = str(idx + 1)
-        try:
-            if cover_path and cover_path.exists() and _is_audio_format(media_format):
-                embed_cover_audio(
-                    mp3_file, cover_path, ffmpeg_path=ffmpeg_path,
-                    normalize=normalize, metadata=track_metadata,
-                )
-                print(f"[cover] Osadzono okładkę i metadane w {mp3_file.name}", flush=True)
-            elif track_metadata:
-                embed_metadata_only(mp3_file, track_metadata, ffmpeg_path=ffmpeg_path)
-                print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
-        except subprocess.CalledProcessError as e:
-            print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
+    if max_workers > 1 and len(entries) > 1:
+        _handle_playlist_parallel(
+            url,
+            entries,
+            playlist_dir,
+            ffmpeg_path=ffmpeg_path,
+            media_format=media_format,
+            embed_thumbnail=embed_thumbnail,
+            normalize=normalize,
+            metadata=metadata,
+            cover_path=cover_path,
+            proxy=proxy,
+            user_agent=user_agent,
+            max_workers=max_workers,
+            cancel_event=cancel_event,
+        )
+    else:
+        _handle_playlist_sequential(
+            url,
+            entries,
+            playlist_dir,
+            ffmpeg_path=ffmpeg_path,
+            media_format=media_format,
+            embed_thumbnail=embed_thumbnail,
+            normalize=normalize,
+            metadata=metadata,
+            cover_path=cover_path,
+            proxy=proxy,
+            user_agent=user_agent,
+            cancel_event=cancel_event,
+        )
+
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
 # ── Main download logic ──
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False):
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1):
     """Main download logic — used both by CLI and embedded in GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
@@ -1193,7 +1426,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                 })
                 return
             if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent)
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, cancel_event=cancel_event)
             else:
                 handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent)
             append_history({
@@ -1330,6 +1563,12 @@ def main():
         default=False,
         help="Overwrite existing files (used with --skip-existing)",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="Liczba równoległych wątków dla pobierania playlisty (domyślnie 4)",
+    )
     args = parser.parse_args()
 
     playlist_mode = "single" if args.no_playlist else ("playlist" if args.playlist else "auto")
@@ -1370,6 +1609,7 @@ def main():
                         user_agent=user_agent,
                         skip_existing=args.skip_existing,
                         force=args.force,
+                        max_workers=args.workers,
                     )
                 except SystemExit as e:
                     if e.code != 0:
@@ -1393,6 +1633,7 @@ def main():
                 proxy=args.proxy,
                 user_agent=user_agent,
                 retag=True,
+                max_workers=args.workers,
             )
         else:
             url = args.url or input("Wklej URL dowolnego serwisu yt-dlp: ").strip()
@@ -1408,6 +1649,7 @@ def main():
                 user_agent=user_agent,
                 skip_existing=args.skip_existing,
                 force=args.force,
+                max_workers=args.workers,
             )
     except DownloadCancelled:
         die("Anulowano przez użytkownika.", code=130)

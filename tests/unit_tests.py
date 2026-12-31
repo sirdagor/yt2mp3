@@ -933,5 +933,187 @@ class TestRotateUserAgent(unittest.TestCase):
         self.assertNotEqual(ua1, ua2)
 
 
+class TestPlaylistParallel(unittest.TestCase):
+    """Testy równoległego pobierania playlisty (offline, ze stubowanym yt-dlp)."""
+
+    @patch("yt2mp3.yt_dlp")
+    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.embed_cover_audio")
+    @patch("yt2mp3.download_thumbnail", return_value=None)
+    def test_parallel_playlist_downloads_each_entry(
+        self, mock_thumb, mock_cover, mock_meta, mock_yt_dlp
+    ):
+        from yt2mp3 import handle_playlist
+        from pathlib import Path
+        import tempfile
+
+        info = {
+            "_type": "playlist",
+            "title": "Test Playlista",
+            "playlist_count": 3,
+            "entries": [
+                {"url": "https://youtube.com/watch?v=1", "title": "Utwor 1"},
+                {"url": "https://youtube.com/watch?v=2", "title": "Utwor 2"},
+                {"url": "https://youtube.com/watch?v=3", "title": "Utwor 3"},
+            ],
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            playlist_dir = out_root / "Test Playlista"
+            playlist_dir.mkdir(parents=True, exist_ok=True)
+
+            # Symuluj pobrane pliki (yt-dlp tworzy je w rzeczywistości)
+            for i in range(1, 4):
+                (playlist_dir / f"{i:02d} - Utwor {i}.mp3").write_bytes(b"audio")
+
+            handle_playlist(
+                "https://youtube.com/playlist?list=PL123",
+                info,
+                out_root,
+                media_format="mp3",
+                max_workers=3,
+            )
+
+            # Każdy wpis powinien być pobrany osobno (3 instancje YoutubeDL)
+            self.assertEqual(mock_yt_dlp.YoutubeDL.call_count, 3)
+
+    @patch("yt2mp3.yt_dlp")
+    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.download_thumbnail", return_value=None)
+    def test_single_entry_not_parallel(self, mock_thumb, mock_meta, mock_yt_dlp):
+        """Pojedynczy utwór nie używa puli wątków (max_workers=1 → sekwencyjnie)."""
+        from yt2mp3 import handle_playlist
+        from pathlib import Path
+        import tempfile
+
+        info = {
+            "_type": "playlist",
+            "title": "Single",
+            "playlist_count": 1,
+            "entries": [{"url": "https://youtube.com/watch?v=1", "title": "Solo"}],
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            playlist_dir = out_root / "Single"
+            playlist_dir.mkdir(parents=True, exist_ok=True)
+            (playlist_dir / "01 - Solo.mp3").write_bytes(b"audio")
+
+            handle_playlist(
+                "https://youtube.com/playlist?list=PL1",
+                info,
+                out_root,
+                media_format="mp3",
+                max_workers=1,
+            )
+
+            # Sekwencyjna ścieżka używa jednego YoutubeDL dla całej playlisty
+            mock_yt_dlp.YoutubeDL.assert_called_once()
+
+    @patch("yt2mp3.yt_dlp")
+    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.download_thumbnail", return_value=None)
+    def test_parallel_playlist_one_entry_error_continues(
+        self, mock_thumb, mock_meta, mock_yt_dlp
+    ):
+        """Błąd w jednym wpisie nie przerywa pozostałych."""
+        from yt2mp3 import handle_playlist, DownloadCancelled
+        from pathlib import Path
+        import tempfile
+
+        info = {
+            "_type": "playlist",
+            "title": "Test Playlista",
+            "playlist_count": 3,
+            "entries": [
+                {"url": "https://youtube.com/watch?v=1", "title": "Utwor 1"},
+                {"url": "https://youtube.com/watch?v=2", "title": "Utwor 2"},
+                {"url": "https://youtube.com/watch?v=3", "title": "Utwor 3"},
+            ],
+        }
+
+        call_count = {"n": 0}
+
+        def side_effect(urls):
+            call_count["n"] += 1
+            if call_count["n"] == 2:
+                raise Exception("Błąd sieci")
+            # Symuluj utworzenie pliku dla pozostałych
+            for i in range(1, 4):
+                p = Path(f"/tmp/test_parallel_pl/{i:02d} - Utwor {i}.mp3")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"audio")
+
+        mock_ydl_instance = MagicMock()
+        mock_ydl_instance.download.side_effect = side_effect
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            playlist_dir = out_root / "Test Playlista"
+            playlist_dir.mkdir(parents=True, exist_ok=True)
+            for i in range(1, 4):
+                (playlist_dir / f"{i:02d} - Utwor {i}.mp3").write_bytes(b"audio")
+
+            # Nie powinno wyrzucić wyjątku — błąd jednego wpisu jest łapany
+            try:
+                handle_playlist(
+                    "https://youtube.com/playlist?list=PL123",
+                    info,
+                    out_root,
+                    media_format="mp3",
+                    max_workers=3,
+                )
+            except Exception:
+                self.fail("Błąd w jednym wpisie nie powinien przerwać całej playlisty")
+
+    def test_history_thread_safety(self):
+        """Równoległe zapisy do historii nie powodują utraty rekordów."""
+        import threading
+        import tempfile
+        from pathlib import Path
+
+        hist_file = Path("/tmp/test_parallel_history.json")
+        if hist_file.exists():
+            hist_file.unlink()
+
+        # Użyj tymczasowego pliku historii
+        with patch("yt2mp3.HISTORY_FILE", hist_file):
+            errors = []
+
+            def write_records(n):
+                try:
+                    for i in range(n):
+                        append_history({
+                            "url": f"https://youtube.com/watch?v={n}_{i}",
+                            "title": f"Tytuł {n}_{i}",
+                            "artist": f"Artysta {n}",
+                            "format": "mp3",
+                            "status": "downloaded",
+                            "timestamp": "2024-01-01 12:00:00",
+                        })
+                except Exception as e:
+                    errors.append(e)
+
+            threads = [threading.Thread(target=write_records, args=(20,)) for _ in range(5)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+            history = load_history()
+            self.assertEqual(len(history), 100, f"Oczekiwano 100 rekordów, otrzymano {len(history)}")
+
+        self.assertEqual(len(errors), 0, f"Błędy przy równoległym zapisie: {errors}")
+
+        if hist_file.exists():
+            hist_file.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()

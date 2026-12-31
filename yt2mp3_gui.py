@@ -149,6 +149,7 @@ TRANSLATIONS = {
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
+        "workers": "Wątki:",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -289,6 +290,7 @@ TRANSLATIONS = {
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
+        "workers": "Wątki:",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -800,6 +802,18 @@ class Yt2Mp3Gui:
             variable=self.skip_existing_var,
             style="Modern.TCheckbutton",
         ).pack(side="left", padx=(16, 0))
+        ttk.Label(options_row, text=t("workers", self.lang), style="Muted.TLabel").pack(
+            side="left", padx=(16, 4)
+        )
+        self.workers_var = tk.IntVar(value=self.config.get("workers", 4))
+        ttk.Spinbox(
+            options_row,
+            from_=1,
+            to=16,
+            textvariable=self.workers_var,
+            width=4,
+            style="Modern.TEntry",
+        ).pack(side="left")
 
         # Proxy and user-agent fields
         proxy_row = ttk.Frame(url_inner, style="CardInner.TFrame")
@@ -1336,6 +1350,7 @@ class Yt2Mp3Gui:
                 "embed_thumbnail": embed_thumb,
                 "normalize": normalize,
                 "skip_existing": skip_existing,
+                "workers": self.workers_var.get(),
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
                 "proxy": self.proxy_var.get(),
@@ -1365,13 +1380,13 @@ class Yt2Mp3Gui:
 
         self.worker_thread = threading.Thread(
             target=self._run_backend,
-            args=(url, out, mode, fmt, embed_thumb, normalize, metadata, skip_existing),
+            args=(url, out, mode, fmt, embed_thumb, normalize, metadata, skip_existing, self.workers_var.get()),
             daemon=True,
         )
         self.worker_thread.start()
 
     def _run_backend(
-        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False, retag=False
+        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False, retag=False, max_workers=1
     ):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
@@ -1390,6 +1405,7 @@ class Yt2Mp3Gui:
                     user_agent=resolve_user_agent_value(self.user_agent_var.get()) if self.user_agent_enabled_var.get() else None,
                     skip_existing=skip_existing,
                     retag=retag,
+                    max_workers=self.workers_var.get(),
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -1461,7 +1477,7 @@ class Yt2Mp3Gui:
 
         self.worker_thread = threading.Thread(
             target=self._run_backend,
-            args=(path, str(Path.home() / "mp3"), "auto", "mp3", False, False, metadata, False, True),
+            args=(path, str(Path.home() / "mp3"), "auto", "mp3", False, False, metadata, False, True, self.workers_var.get()),
             daemon=True,
         )
         self.worker_thread.start()
