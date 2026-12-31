@@ -1380,7 +1380,17 @@ class Yt2Mp3Gui:
 
         self.worker_thread = threading.Thread(
             target=self._run_backend,
-            args=(url, out, mode, fmt, embed_thumb, normalize, metadata, skip_existing, self.workers_var.get()),
+            kwargs={
+                "url": url,
+                "out": out,
+                "mode": mode,
+                "fmt": fmt,
+                "embed_thumbnail": embed_thumb,
+                "normalize": normalize,
+                "metadata": metadata,
+                "skip_existing": skip_existing,
+                "max_workers": self.workers_var.get(),
+            },
             daemon=True,
         )
         self.worker_thread.start()
@@ -1477,7 +1487,18 @@ class Yt2Mp3Gui:
 
         self.worker_thread = threading.Thread(
             target=self._run_backend,
-            args=(path, str(Path.home() / "mp3"), "auto", "mp3", False, False, metadata, False, True, self.workers_var.get()),
+            kwargs={
+                "url": path,
+                "out": str(Path.home() / "mp3"),
+                "mode": "auto",
+                "fmt": "mp3",
+                "embed_thumbnail": False,
+                "normalize": False,
+                "metadata": metadata,
+                "skip_existing": False,
+                "retag": True,
+                "max_workers": self.workers_var.get(),
+            },
             daemon=True,
         )
         self.worker_thread.start()
