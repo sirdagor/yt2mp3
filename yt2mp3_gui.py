@@ -940,6 +940,9 @@ class Yt2Mp3Gui:
         ttk.Button(action_row, text=t("btn_clear_logs", self.lang), style="Secondary.TButton", command=self._clear_log).pack(
             side="right", padx=(0, 8)
         )
+        ttk.Button(action_row, text="🏷️ Retaguj plik", style="Secondary.TButton", command=self._retag_file).pack(
+            side="right", padx=(0, 8)
+        )
         ttk.Button(action_row, text="⚠️ Uwagi techniczne", style="Secondary.TButton", command=self._toggle_technical_warnings).pack(
             side="right", padx=(0, 8)
         )
@@ -1368,7 +1371,7 @@ class Yt2Mp3Gui:
         self.worker_thread.start()
 
     def _run_backend(
-        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False
+        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False, retag=False
     ):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
@@ -1386,6 +1389,7 @@ class Yt2Mp3Gui:
                     proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
                     user_agent=resolve_user_agent_value(self.user_agent_var.get()) if self.user_agent_enabled_var.get() else None,
                     skip_existing=skip_existing,
+                    retag=retag,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -1397,9 +1401,9 @@ class Yt2Mp3Gui:
         finally:
             stream.flush()
             self.worker_thread = None
-            self.root.after(0, self._finished, rc)
+            self.root.after(0, self._finished, rc, retag)
 
-    def _finished(self, rc):
+    def _finished(self, rc, retag=False):
         self.progress.stop()
         self.progress.configure(mode="determinate")
         self.download_btn.configure(state="normal")
@@ -1409,17 +1413,21 @@ class Yt2Mp3Gui:
             self.progress["value"] = 0.0
             self.progress_label.configure(text="0%")
             self._set_badge(t("badge_stopped", self.lang), PALETTE["warning"])
-            self.status_var.set(t("msg_stopped", self.lang))
+            self.status_var.set(t("msg_stopped", self.lang) if not retag else "Retagowanie przerwane.")
             return
 
         if rc == 0:
             self.progress["value"] = 100.0
             self.progress_label.configure(text="100%")
             self._set_badge(t("badge_ready", self.lang), PALETTE["success"])
-            self.status_var.set(t("log_success_download", self.lang))
-            self._log(t("log_success_download", self.lang))
-            self._refresh_history()
-            messagebox.showinfo(t("dialog_success_title", self.lang), t("dialog_success_msg", self.lang))
+            if retag:
+                self.status_var.set("Retagowanie zakończone pomyślnie.")
+                self._log("Retagowanie zakończone pomyślnie.")
+            else:
+                self.status_var.set(t("log_success_download", self.lang))
+                self._log(t("log_success_download", self.lang))
+                self._refresh_history()
+                messagebox.showinfo(t("dialog_success_title", self.lang), t("dialog_success_msg", self.lang))
         else:
             self.progress["value"] = 0.0
             self.progress_label.configure(text="0%")
@@ -1427,6 +1435,36 @@ class Yt2Mp3Gui:
             self.status_var.set(t("log_error_download", self.lang, rc=rc))
             self._log(t("log_error_download", self.lang, rc=rc))
             messagebox.showerror(t("dialog_error_title", self.lang), t("dialog_error_cli", self.lang, rc=rc))
+
+    def _retag_file(self):
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            return
+        path = filedialog.askopenfilename(
+            title="Wybierz plik MP3/MP4 do retagu",
+            filetypes=[("Audio/Wideo", "*.mp3 *.mp4 *.m4a *.wav *.aac *.opus *.flac"), ("Wszystkie pliki", "*.*")],
+        )
+        if not path:
+            return
+
+        metadata = None
+        if self.meta_enabled_var.get():
+            metadata = {key: var.get().strip() for key, var in self.meta_vars.items()}
+            metadata = {k: v for k, v in metadata.items() if v}
+
+        self._clear_log()
+        self.download_btn.configure(state="disabled")
+        self.cancel_btn.configure(state="normal")
+        self._set_badge(t("status_downloading", self.lang), PALETTE["info"])
+        self.status_var.set("Retagowanie pliku…")
+        self.progress.configure(mode="indeterminate", value=0.0)
+        self.progress.start(12)
+
+        self.worker_thread = threading.Thread(
+            target=self._run_backend,
+            args=(path, str(Path.home() / "mp3"), "auto", "mp3", False, False, metadata, False, True),
+            daemon=True,
+        )
+        self.worker_thread.start()
 
     def _cancel(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
