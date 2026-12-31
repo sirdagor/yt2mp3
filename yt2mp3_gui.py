@@ -681,6 +681,15 @@ class Yt2Mp3Gui:
         self.badge_label = ttk.Label(header, textvariable=self.badge_var, style="Badge.TLabel")
         self.badge_label.pack(side="right", anchor="n")
 
+        # Język z flagą — u góry, obok trybu ciemnego/jasnego
+        self.lang_btn = ttk.Button(
+            header,
+            text=f"{SUPPORTED_LANGS[self.lang]['flag']} {SUPPORTED_LANGS[self.lang]['name']}",
+            style="Secondary.TButton",
+            command=self._toggle_lang,
+        )
+        self.lang_btn.pack(side="right", anchor="n", padx=(0, 8))
+
         # Card 1: Source and mode
         url_card, url_inner = self._make_card(container)
         url_card.pack(fill="x", pady=(0, 10))
@@ -905,15 +914,7 @@ class Yt2Mp3Gui:
         )
         self.theme_btn.pack(side="right", padx=(0, 6))
 
-        # Language toggle (EN / ES / PL)
-        self.lang_var = tk.StringVar(value=self.lang)
-        self.lang_btn = ttk.Button(
-            action_row,
-            text=f"{SUPPORTED_LANGS[self.lang]['flag']} {SUPPORTED_LANGS[self.lang]['name']}",
-            style="Secondary.TButton",
-            command=self._toggle_lang,
-        )
-        self.lang_btn.pack(side="right", padx=(0, 6))
+        # Język jest obsługiwany przez przycisk w nagłówku (patrz powyżej)
 
         ttk.Button(action_row, text=t("btn_clear_logs", self.lang), style="Secondary.TButton", command=self._clear_log).pack(
             side="right", padx=(0, 8)
