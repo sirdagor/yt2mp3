@@ -16,7 +16,7 @@ import urllib.request
 
 
 def is_spotify_url(url):
-    """Zwraca True, jeśli URL należy do Spotify (link HTTP lub URI spotify:)."""
+    """Returns True if the URL belongs to Spotify (HTTP link or spotify: URI)."""
     raw = (url or "").strip()
     if raw.lower().startswith("spotify:"):
         return True
@@ -28,7 +28,7 @@ def is_spotify_url(url):
 
 
 def is_twitch_url(url):
-    """Zwraca True, jeśli URL należy do Twitcha (VOD, klip, transmisja live lub kolekcja)."""
+    """Returns True if the URL belongs to Twitch (VOD, clip, live stream or collection)."""
     try:
         host = urllib.parse.urlparse((url or "").strip()).netloc.lower()
     except ValueError:
@@ -37,7 +37,7 @@ def is_twitch_url(url):
 
 
 def is_youtube_mix_with_video(url):
-    """Zwraca True, jeśli URL wskazuje na konkretny film w automatycznym Mixie (list=RD...)."""
+    """Returns True if the URL points to a specific video in an auto Mix (list=RD...)."""
     try:
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
     except ValueError:
@@ -48,7 +48,7 @@ def is_youtube_mix_with_video(url):
 
 
 def get_spotify_resource_type(url):
-    """Rozpoznaje typ zasobu Spotify ('track', 'playlist', 'album', 'artist', 'unknown')."""
+    """Recognizes Spotify resource type ('track', 'playlist', 'album', 'artist', 'unknown')."""
     raw = (url or "").strip()
     if raw.lower().startswith("spotify:"):
         parts = raw.split(":")
@@ -57,7 +57,7 @@ def get_spotify_resource_type(url):
         parts = [p for p in urllib.parse.urlparse(raw).path.split("/") if p]
     except ValueError:
         return "unknown"
-    # Pomija ewentualny prefiks językowy np. /intl-pl/track/...
+    # Skips optional language prefix e.g. /intl-pl/track/...
     for part in parts:
         low = part.lower()
         if low in {"track", "playlist", "album", "artist", "episode", "show"}:
@@ -66,7 +66,7 @@ def get_spotify_resource_type(url):
 
 
 def find_spotdl_command():
-    """Zwraca komendę uruchomienia spotdl, jeśli jest dostępny, lub None."""
+    """Returns the spotdl launch command if available, or None."""
     if shutil.which("spotdl") is not None:
         return ["spotdl"]
     if importlib.util.find_spec("spotdl") is not None:
@@ -75,7 +75,7 @@ def find_spotdl_command():
 
 
 def parse_spotify_track_html(page_html):
-    """Wyciąga (artist, title) z kodu HTML strony utworu Spotify."""
+    """Extracts (artist, title) from Spotify track page HTML."""
     title = ""
     artist = ""
 
@@ -117,7 +117,7 @@ def parse_spotify_track_html(page_html):
 
 
 def fetch_spotify_track_metadata(url):
-    """Pobiera (artist, title, resolved_url) dla pojedynczego utworu Spotify."""
+    """Fetches (artist, title, resolved_url) for a single Spotify track."""
     headers = {"User-Agent": "Mozilla/5.0"}
     req = urllib.request.Request(url, headers=headers)
     resolved_url = url
@@ -146,14 +146,14 @@ def fetch_spotify_track_metadata(url):
 
 
 def _format_download_error(url, err):
-    """Zwraca czytelny komunikat błędu dla yt_dlp.utils.DownloadError."""
+    """Returns a readable error message for yt_dlp.utils.DownloadError."""
     msg = str(err)
     low = msg.lower()
     if is_twitch_url(url) and any(
         token in low for token in ("subscriber-only", "sub-only", "only available to subscribers")
     ):
         return (
-            "Ten materiał na Twitchu jest dostępny tylko dla subskrybentów (sub-only) "
-            "i nie można go pobrać bez autoryzacji."
+            "This Twitch content is subscriber-only (sub-only) "
+            "and cannot be downloaded without authorization."
         )
     return msg

@@ -1,14 +1,23 @@
 # -*- coding: utf-8 -*-
 """
-Pure yt-dlp integration utilities: option builder and logger. Standalone — no
+Pure yt-dlp integration utilities: option builder and logger. Standalone - no
 imports from other yt2mp3 modules.
 """
 
 import yt_dlp
 
 
+# Audio formats supported by FFmpegExtractAudio.
+AUDIO_FORMATS = {"mp3", "aac", "opus", "flac", "wav", "m4a"}
+
+# Video formats supported by merge_output_format.
+VIDEO_FORMATS = {"mp4", "mkv", "webm"}
+
+ALL_FORMATS = AUDIO_FORMATS | VIDEO_FORMATS
+
+
 class _YdlLogger:
-    """Przekazuje ostrzeżenia i błędy yt-dlp na wyjście, wyciszając szum debug."""
+    """Passes yt-dlp warnings and errors to output, suppressing debug noise."""
 
     def debug(self, msg):
         pass
@@ -20,8 +29,17 @@ class _YdlLogger:
         print(f"BŁĄD yt-dlp: {msg}", flush=True)
 
 
+def _is_audio_format(media_format: str) -> bool:
+    return media_format.lower() in AUDIO_FORMATS
+
+
+def _is_video_format(media_format: str) -> bool:
+    return media_format.lower() in VIDEO_FORMATS
+
+
 def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, **extra):
-    """Buduje opcje yt_dlp.YoutubeDL dla wybranego formatu ('mp3' lub 'mp4')."""
+    """Builds yt_dlp.YoutubeDL options for the selected format (audio or video)."""
+    media_format = (media_format or "mp3").lower()
     opts = {
         "outtmpl": outtmpl,
         "quiet": True,
@@ -34,14 +52,15 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         opts["proxy"] = proxy
     if user_agent:
         opts["http_headers"] = {"User-Agent": user_agent}
-    if media_format == "mp4":
+    if _is_video_format(media_format):
         opts["format"] = "bestvideo+bestaudio/best"
-        opts["merge_output_format"] = "mp4"
+        opts["merge_output_format"] = media_format
     else:
+        # Default to audio (bestaudio + FFmpegExtractAudio).
         opts["format"] = "bestaudio/best"
         postprocessors = [{
             "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
+            "preferredcodec": media_format,
             "preferredquality": "0",
         }]
         if embed_thumbnail:

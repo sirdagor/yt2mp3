@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """
 yt2mp3_gui.py
-Nowoczesny desktopowy GUI (tkinter/ttk) dla yt2mp3 — działa na Windows i Linux.
-Backend yt2mp3 jest wbudowany bezpośrednio przez import (działa również jako .exe z PyInstallera).
-Obsługuje YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram i setki innych serwisów przez yt-dlp.
+Modern desktop GUI (tkinter/ttk) for yt2mp3 — works on Windows and Linux.
+The yt2mp3 backend is embedded directly via import (also works as a .exe via PyInstaller).
+Supports YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram and hundreds of other services via yt-dlp.
 
-Uruchomienie:
+Usage:
     python yt2mp3_gui.py
 """
 
@@ -30,7 +30,7 @@ from yt2mp3.history import (  # noqa: E402
 
 
 def get_app_dir():
-    """Zwraca katalog aplikacji (obok .exe przy PyInstallerze lub obok skryptu)."""
+    """Returns the application directory (next to .exe in PyInstaller or next to the script)."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
@@ -83,7 +83,7 @@ LIGHT_PALETTE = {
     "error": "#b91c1c",
 }
 
-# ── Tłumaczenia GUI (en / es / pl) ──
+# ── GUI translations (en / es / pl) ──
 TRANSLATIONS = {
     "en": {
         "app_title": "YT2MP3 — Download audio/video from any service (yt-dlp)",
@@ -98,7 +98,14 @@ TRANSLATIONS = {
         "mode_playlist": "Full playlist / Mix (--playlist)",
         "format_label": "Format:",
         "fmt_mp3": "Audio (MP3)",
+        "fmt_aac": "Audio (AAC)",
+        "fmt_opus": "Audio (OPUS)",
+        "fmt_flac": "Audio (FLAC)",
+        "fmt_wav": "Audio (WAV)",
+        "fmt_m4a": "Audio (M4A)",
         "fmt_mp4": "Video (MP4)",
+        "fmt_mkv": "Video (MKV)",
+        "fmt_webm": "Video (WebM)",
         "opt_cover": "Embed cover (ID3)",
         "opt_norm": "Normalize loudness (loudnorm)",
         "folder_label": "Destination folder",
@@ -134,9 +141,11 @@ TRANSLATIONS = {
         "meta_genre": "Genre",
         "meta_year": "Year",
         "meta_comment": "Comment",
+        "use_metadata": "Add metadata",
         "proxy_label": "Proxy",
         "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
         "use_proxy": "Użyj proxy",
+        "use_user_agent": "Use User-Agent",
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
@@ -159,7 +168,14 @@ TRANSLATIONS = {
         "mode_playlist": "Lista completa / Mix (--playlist)",
         "format_label": "Formato:",
         "fmt_mp3": "Audio (MP3)",
+        "fmt_aac": "Audio (AAC)",
+        "fmt_opus": "Audio (OPUS)",
+        "fmt_flac": "Audio (FLAC)",
+        "fmt_wav": "Audio (WAV)",
+        "fmt_m4a": "Audio (M4A)",
         "fmt_mp4": "Video (MP4)",
+        "fmt_mkv": "Video (MKV)",
+        "fmt_webm": "Video (WebM)",
         "opt_cover": "Insertar portada (ID3)",
         "opt_norm": "Normalizar volumen (loudnorm)",
         "folder_label": "Carpeta de destino",
@@ -195,9 +211,11 @@ TRANSLATIONS = {
         "meta_genre": "Género",
         "meta_year": "Año",
         "meta_comment": "Comentario",
+        "use_metadata": "Añadir metadatos",
         "proxy_label": "Proxy",
         "proxy_help": "Servidor proxy (ej. http://127.0.0.1:8080)",
         "use_proxy": "Usar proxy",
+        "use_user_agent": "Usar User-Agent",
         "user_agent_label": "User-Agent",
         "user_agent_help": "User-Agent personalizado (vacío = rotación)",
         "skip_existing": "Omitir archivos existentes",
@@ -220,7 +238,14 @@ TRANSLATIONS = {
         "mode_playlist": "Cała lista / Mix (--playlist)",
         "format_label": "Format:",
         "fmt_mp3": "Audio (MP3)",
+        "fmt_aac": "Audio (AAC)",
+        "fmt_opus": "Audio (OPUS)",
+        "fmt_flac": "Audio (FLAC)",
+        "fmt_wav": "Audio (WAV)",
+        "fmt_m4a": "Audio (M4A)",
         "fmt_mp4": "Wideo (MP4)",
+        "fmt_mkv": "Wideo (MKV)",
+        "fmt_webm": "Wideo (WebM)",
         "opt_cover": "Osadź okładkę (ID3)",
         "opt_norm": "Normalizuj głośność (loudnorm)",
         "folder_label": "Folder docelowy",
@@ -256,9 +281,11 @@ TRANSLATIONS = {
         "meta_genre": "Gatunek",
         "meta_year": "Rok",
         "meta_comment": "Komentarz",
+        "use_metadata": "Dodaj metadane",
         "proxy_label": "Proxy",
         "proxy_help": "Serwer proxy (np. http://127.0.0.1:8080)",
         "use_proxy": "Użyj proxy",
+        "use_user_agent": "Użyj User-Agent",
         "user_agent_label": "User-Agent",
         "user_agent_help": "Niestandardowy User-Agent (puste = rotacja)",
         "skip_existing": "Pomiń istniejące pliki",
@@ -278,7 +305,7 @@ SUPPORTED_LANGS = {
 
 
 def t(key, lang="en", **kwargs):
-    """Zwraca przetłumaczony string dla klucza i języka, z opcjonalnym formatowaniem."""
+    """Returns a translated string for the key and language, with optional formatting."""
     text = TRANSLATIONS.get(lang, TRANSLATIONS["en"]).get(key, TRANSLATIONS["en"].get(key, key))
     if kwargs:
         try:
@@ -289,7 +316,7 @@ def t(key, lang="en", **kwargs):
 
 
 def parse_progress_line(line):
-    """Wyciąga dane postępu z linii stdout yt2mp3.py lub zwraca None."""
+    """Extracts progress data from a stdout line of yt2mp3.py or returns None."""
     match = PROGRESS_RE.match((line or "").strip())
     if not match:
         return None
@@ -307,7 +334,7 @@ def parse_progress_line(line):
 
 
 def parse_item_line(line):
-    """Wyciąga numer bieżącego pliku i całkowitą liczbę plików z linii `[item] x/y`."""
+    """Extracts the current file index and total count from an `[item] x/y` line."""
     match = ITEM_RE.match((line or "").strip())
     if not match:
         return None
@@ -319,7 +346,7 @@ def parse_item_line(line):
 
 
 def parse_live_progress_line(line):
-    """Wyciąga dane postępu dla transmisji na żywo z linii `[download] LIVE ...`."""
+    """Extracts LIVE progress data from a `[download] LIVE ...` line."""
     match = LIVE_PROGRESS_RE.match((line or "").strip())
     if not match:
         return None
@@ -331,7 +358,7 @@ def parse_live_progress_line(line):
 
 
 def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=None, media_format="mp3", embed_thumbnail=True, normalize=False, metadata=None):
-    """Buduje listę argumentów CLI dla yt2mp3.py na podstawie wybranego trybu i formatu."""
+    """Builds the CLI argument list for yt2mp3.py based on the selected mode and format."""
     cmd = [python_exe or sys.executable, str(cli_script), url, "--out", out]
     if playlist_mode == "single":
         cmd.append("--no-playlist")
@@ -358,7 +385,7 @@ def build_cli_command(cli_script, url, out, playlist_mode="auto", python_exe=Non
 
 
 def load_config(config_path=CONFIG_FILE):
-    """Wczytuje konfigurację z pliku JSON; w razie błędu zwraca pusty słownik."""
+    """Loads configuration from a JSON file; returns an empty dict on error."""
     try:
         if Path(config_path).exists():
             data = json.loads(Path(config_path).read_text(encoding="utf-8"))
@@ -370,7 +397,7 @@ def load_config(config_path=CONFIG_FILE):
 
 
 def save_config(config_path, data):
-    """Zapisuje konfigurację do pliku JSON (ignoruje błędy zapisu)."""
+    """Saves configuration to a JSON file (ignores write errors)."""
     try:
         Path(config_path).write_text(
             json.dumps(data, ensure_ascii=False, indent=2),
@@ -381,7 +408,7 @@ def save_config(config_path, data):
 
 
 def classify_log_tag(text):
-    """Dobiera tag kolorystyczny dla linii logu."""
+    """Chooses a color tag for a log line."""
     stripped = (text or "").strip()
     if stripped.startswith(("BŁĄD", "WYJĄTEK", "ERROR:")):
         return "error"
@@ -395,7 +422,7 @@ def classify_log_tag(text):
 
 
 class _GuiLogStream:
-    """Strumień tekstowy przekazujący linie stdout/stderr na żywo do GUI."""
+    """Text stream forwarding stdout/stderr lines live to the GUI."""
 
     def __init__(self, emit_line):
         self._emit_line = emit_line
@@ -418,7 +445,7 @@ class _GuiLogStream:
 
 
 class Yt2Mp3Gui:
-    """Nowoczesne okno aplikacji YT2MP3 oparte na ttk (motyw clam, tryb ciemny)."""
+    """Modern YT2MP3 application window based on ttk (clam theme, dark mode)."""
 
     def __init__(self, root):
         self.root = root
@@ -564,8 +591,8 @@ class Yt2Mp3Gui:
             PALETTE.update(LIGHT_PALETTE)
         else:
             PALETTE.clear()
-            # Przywróć ciemną paletę (z definicji modułu — odczytaj z LIGHT_PALETTE jest niemożliwe,
-            # więc zdefiniuj na sztywno)
+            # Restore dark palette (from module definition — reading from LIGHT_PALETTE is impossible,
+            # so hardcode it)
             PALETTE.update(
                 {
                     "bg": "#0f172a",
@@ -591,7 +618,7 @@ class Yt2Mp3Gui:
         self.theme_btn.configure(
             text="☀️ Jasny" if theme == "dark" else "🌙 Ciemny"
         )
-        # Odśwież tagi kolorów logów
+        # Refresh log color tags
         self.log.tag_config("normal", foreground=PALETTE["fg"])
         self.log.tag_config("info", foreground=PALETTE["info"])
         self.log.tag_config("success", foreground=PALETTE["success"])
@@ -634,7 +661,7 @@ class Yt2Mp3Gui:
         container.pack(fill="both", expand=True)
         self.container = container
 
-        # Nagłówek
+        # Header
         header = ttk.Frame(container, style="App.TFrame")
         header.pack(fill="x", pady=(0, 12))
         header_left = ttk.Frame(header, style="App.TFrame")
@@ -650,7 +677,7 @@ class Yt2Mp3Gui:
         self.badge_label = ttk.Label(header, textvariable=self.badge_var, style="Badge.TLabel")
         self.badge_label.pack(side="right", anchor="n")
 
-        # Karta 1: Źródło i tryb
+        # Card 1: Source and mode
         url_card, url_inner = self._make_card(container)
         url_card.pack(fill="x", pady=(0, 10))
 
@@ -690,20 +717,34 @@ class Yt2Mp3Gui:
         format_row.pack(fill="x", pady=(6, 0))
         ttk.Label(format_row, text=t("format_label", self.lang), style="Muted.TLabel").pack(side="left", padx=(0, 10))
         self.format_var = tk.StringVar(value=self.config.get("media_format", "mp3"))
-        for value, key in (
+        # All supported audio and video formats.
+        self.format_choices = [
             ("mp3", "fmt_mp3"),
+            ("aac", "fmt_aac"),
+            ("opus", "fmt_opus"),
+            ("flac", "fmt_flac"),
+            ("wav", "fmt_wav"),
+            ("m4a", "fmt_m4a"),
             ("mp4", "fmt_mp4"),
-        ):
-            ttk.Radiobutton(
-                format_row,
-                text=t(key, self.lang),
-                value=value,
-                variable=self.format_var,
-                command=self._update_download_button_label,
-                style="Modern.TRadiobutton",
-            ).pack(side="left", padx=(0, 12))
+            ("mkv", "fmt_mkv"),
+            ("webm", "fmt_webm"),
+        ]
+        # Label -> internal value mapping (e.g. "Audio (MP3)" -> "mp3").
+        self._format_map = {t(key, self.lang): value for value, key in self.format_choices}
+        self.format_combo = ttk.Combobox(
+            format_row,
+            textvariable=self.format_var,
+            values=[t(key, self.lang) for _, key in self.format_choices],
+            width=22,
+            state="readonly",
+        )
+        self.format_combo.pack(side="left")
+        # Bind format change to download button label update.
+        self.format_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_download_button_label())
+        # Set initial correct label (combobox holds label, format_var holds internal value).
+        self._sync_format_var()
 
-        # Opcje dodatkowe (tylko MP3)
+        # Additional options (for audio)
         options_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         options_row.pack(fill="x", pady=(6, 0))
         self.embed_thumbnail_var = tk.BooleanVar(value=self.config.get("embed_thumbnail", True))
@@ -728,10 +769,10 @@ class Yt2Mp3Gui:
             style="Modern.TCheckbutton",
         ).pack(side="left", padx=(16, 0))
 
-        # Pola proxy i user-agent
+        # Proxy and user-agent fields
         proxy_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         proxy_row.pack(fill="x", pady=(6, 0))
-        # Checkbox włączania proxy (nie domyślne)
+        # Proxy toggle checkbox (not enabled by default)
         self.proxy_enabled_var = tk.BooleanVar(value=bool(self.config.get("proxy", "")))
         ttk.Checkbutton(
             proxy_row,
@@ -742,7 +783,7 @@ class Yt2Mp3Gui:
         ).pack(side="left", padx=(0, 4))
         ttk.Label(proxy_row, text=t("proxy_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(0, 4))
         self.proxy_var = tk.StringVar(value=self.config.get("proxy", ""))
-        # Combobox z popularnymi proxy + możliwość wpisania własnego
+        # Combobox with popular proxies + option to enter custom one
         self.proxy_combo = ttk.Combobox(
             proxy_row,
             textvariable=self.proxy_var,
@@ -757,26 +798,45 @@ class Yt2Mp3Gui:
         )
         self.proxy_combo.pack(side="left", padx=(0, 10))
         self._toggle_proxy()
-        ttk.Label(proxy_row, text=t("user_agent_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(10, 4))
-        # Combobox z opisanymi User-Agentami; przechowywana wartość to opis, backend rozwiązuje do ciągu UA.
-        self.user_agent_var = tk.StringVar(value=self.config.get("user_agent", ""))
+        self.user_agent_enabled_var = tk.BooleanVar(value=bool(self.config.get("user_agent", "")))
+        ttk.Checkbutton(
+            proxy_row,
+            text=t("use_user_agent", self.lang),
+            variable=self.user_agent_enabled_var,
+            command=self._toggle_user_agent,
+            style="Modern.TCheckbutton",
+        ).pack(side="left", padx=(10, 4))
+        ttk.Label(proxy_row, text=t("user_agent_label", self.lang) + ":", style="Muted.TLabel").pack(side="left", padx=(4, 4))
+        # Combobox with described User-Agents; stored value is the description, backend resolves to UA string.
+        self.user_agent_var = tk.StringVar(value=self.config.get("user_agent", "") if self.user_agent_enabled_var.get() else "")
         ua_labels = [desc for desc, _ua in USER_AGENTS_DESCRIBED]
         self.user_agent_combo = ttk.Combobox(
             proxy_row,
             textvariable=self.user_agent_var,
             values=ua_labels,
             width=25,
-            state="readonly",
+            state="readonly" if self.user_agent_enabled_var.get() else "disabled",
         )
         self.user_agent_combo.pack(side="left")
-        # Jeśli przechowywana wartość nie pasuje do żadnego opisu (np. starszy config z raw UA),
-        # pokaż ją jako własną opcję.
+        # If the stored value doesn't match any description (e.g. older config with raw UA),
+        # show it as a custom option.
         if self.user_agent_var.get() not in ua_labels:
             self.user_agent_combo.set(self.user_agent_var.get())
 
-        # Pola metadanych
-        meta_row = ttk.Frame(url_inner, style="CardInner.TFrame")
-        meta_row.pack(fill="x", pady=(6, 0))
+        # Metadata fields (behind checkbox)
+        self.meta_enabled_var = tk.BooleanVar(
+            value=any(self.config.get(f"meta_{key}", "") for key in ("artist", "album", "genre", "year", "comment"))
+        )
+        meta_toggle_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        meta_toggle_row.pack(fill="x", pady=(6, 0))
+        ttk.Checkbutton(
+            meta_toggle_row,
+            text=t("use_metadata", self.lang),
+            variable=self.meta_enabled_var,
+            command=self._toggle_metadata,
+            style="Modern.TCheckbutton",
+        ).pack(side="left")
+        self.meta_frame = ttk.Frame(url_inner, style="CardInner.TFrame")
         self.meta_vars = {}
         for key, label_key, placeholder in (
             ("artist", "meta_artist", "Artysta"),
@@ -787,12 +847,17 @@ class Yt2Mp3Gui:
         ):
             var = tk.StringVar(value=self.config.get(f"meta_{key}", ""))
             self.meta_vars[key] = var
-            lbl = ttk.Label(meta_row, text=t(label_key, self.lang) + ":", style="Muted.TLabel")
+            lbl = ttk.Label(self.meta_frame, text=t(label_key, self.lang) + ":", style="Muted.TLabel")
             lbl.pack(side="left", padx=(0, 4))
-            ent = ttk.Entry(meta_row, textvariable=var, style="Modern.TEntry", width=18)
+            ent = ttk.Entry(self.meta_frame, textvariable=var, style="Modern.TEntry", width=18)
             ent.pack(side="left", padx=(0, 10))
+        if self.meta_enabled_var.get():
+            self.meta_frame.pack(fill="x", pady=(6, 0))
 
-        # Karta 2: Folder docelowy
+        sep = tk.Frame(container, height=1, bg=PALETTE["border"])
+        sep.pack(fill="x", pady=10)
+
+        # Card 2: Destination folder
         folder_card, folder_inner = self._make_card(container)
         folder_card.pack(fill="x", pady=(0, 12))
 
@@ -811,7 +876,7 @@ class Yt2Mp3Gui:
             side="left", padx=(6, 0)
         )
 
-        # Przyciski akcji i pasek postępu
+        # Action buttons and progress bar
         action_row = ttk.Frame(container, style="App.TFrame")
         action_row.pack(fill="x", pady=(0, 8))
 
@@ -826,7 +891,7 @@ class Yt2Mp3Gui:
         )
         self.cancel_btn.pack(side="left", padx=(8, 0))
 
-        # Przełącznik motywu (ciemny / jasny)
+        # Theme toggle (dark / light)
         self.theme_var = tk.StringVar(value=self.config.get("theme", "dark"))
         self.theme_btn = ttk.Button(
             action_row,
@@ -836,7 +901,7 @@ class Yt2Mp3Gui:
         )
         self.theme_btn.pack(side="right", padx=(0, 6))
 
-        # Przełącznik języka (EN / ES / PL)
+        # Language toggle (EN / ES / PL)
         self.lang_var = tk.StringVar(value=self.lang)
         self.lang_btn = ttk.Button(
             action_row,
@@ -856,9 +921,14 @@ class Yt2Mp3Gui:
         self.progress = ttk.Progressbar(
             container, mode="determinate", maximum=100.0, value=0.0, style="Modern.Horizontal.TProgressbar"
         )
-        self.progress.pack(fill="x", pady=(0, 12))
+        self.progress.pack(fill="x", pady=(0, 4))
+        self.progress_label = ttk.Label(container, text="0%", style="Muted.TLabel")
+        self.progress_label.pack(anchor="e")
 
-        # Logi
+        sep = tk.Frame(container, height=1, bg=PALETTE["border"])
+        sep.pack(fill="x", pady=10)
+
+        # Logs
         log_card, log_inner = self._make_card(container)
         log_card.pack(fill="both", expand=True)
 
@@ -892,7 +962,7 @@ class Yt2Mp3Gui:
         self.log.tag_config("warning", foreground=PALETTE["warning"])
         self.log.tag_config("error", foreground=PALETTE["error"])
 
-        # Zakładka historii pobrań
+        # Download history tab
         hist_card, hist_inner = self._make_card(container)
         hist_card.pack(fill="x", pady=(0, 12))
 
@@ -932,8 +1002,24 @@ class Yt2Mp3Gui:
         self._refresh_history()
 
     def _update_download_button_label(self):
-        fmt = (self.format_var.get() or "mp3").upper()
+        fmt = (self._get_format_value() or "mp3").upper()
         self.download_btn.configure(text=t("btn_download", self.lang, fmt=fmt))
+
+    def _get_format_value(self):
+        """Returns the internal format value (e.g. 'mp3') for the current combobox label."""
+        label = self.format_var.get() or ""
+        return self._format_map.get(label, label)
+
+    def _sync_format_var(self):
+        """Sets the combobox to the label corresponding to the format value from config."""
+        internal = self.config.get("media_format", "mp3")
+        for value, key in self.format_choices:
+            if value == internal:
+                self.format_var.set(t(key, self.lang))
+                return
+        # Fallback: if config value unknown, use the first one.
+        if self.format_choices:
+            self.format_var.set(t(self.format_choices[0][1], self.lang))
 
     def _set_badge(self, text, color):
         self.badge_var.set(text)
@@ -1050,7 +1136,6 @@ class Yt2Mp3Gui:
                 self._log(t("status_item", self.lang, idx=self.current_item, total=self.total_items))
             return
 
-        self._log(line)
         live = parse_live_progress_line(line)
         if live:
             if str(self.progress.cget("mode")) != "indeterminate":
@@ -1073,6 +1158,7 @@ class Yt2Mp3Gui:
                 self.progress.stop()
                 self.progress.configure(mode="determinate", maximum=100.0)
             self.progress["value"] = parsed["pct"]
+            self.progress_label.configure(text=f"{parsed['pct']:.0f}%")
             prefix = (
                 t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
                 if self.current_item and self.total_items
@@ -1081,7 +1167,11 @@ class Yt2Mp3Gui:
             self.status_var.set(
                 f"{prefix}{parsed['pct']:.1f}% • {parsed['speed']} • ETA {parsed['eta']} • {parsed['file']}"
             )
-        elif line.startswith("Analizuję URL:"):
+            return
+
+        # Only lines that don't match any progress/item/live pattern go to the log.
+        # This avoids cluttering the log with progress lines and repeated yt-dlp warnings.
+        if line.startswith("Analizuję URL:"):
             self.status_var.set(t("status_analyzing", self.lang))
         elif line.startswith(("Wykryto playlistę:", "Wykryto utwór Spotify:", "Spotify:")):
             self.status_var.set(line)
@@ -1093,13 +1183,29 @@ class Yt2Mp3Gui:
                 else ""
             )
             self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
+        else:
+            self._log(line)
 
     def _toggle_proxy(self):
-        """Włącza/wyłącza pole proxy w zależności od checkboxa."""
+        """Toggles the proxy field on/off based on the checkbox."""
         state = "readonly" if self.proxy_enabled_var.get() else "disabled"
         self.proxy_combo.configure(state=state)
         if not self.proxy_enabled_var.get():
             self.proxy_var.set("")
+
+    def _toggle_user_agent(self):
+        """Toggles the user-agent field on/off based on the checkbox."""
+        state = "readonly" if self.user_agent_enabled_var.get() else "disabled"
+        self.user_agent_combo.configure(state=state)
+        if not self.user_agent_enabled_var.get():
+            self.user_agent_var.set("")
+
+    def _toggle_metadata(self):
+        """Shows/hides the metadata fields based on the checkbox."""
+        if self.meta_enabled_var.get():
+            self.meta_frame.pack(fill="x", pady=(6, 0))
+        else:
+            self.meta_frame.pack_forget()
 
     def _start_download(self):
         if self.worker_thread is not None and self.worker_thread.is_alive():
@@ -1113,13 +1219,18 @@ class Yt2Mp3Gui:
             messagebox.showwarning(t("dialog_warning_folder", self.lang), t("dialog_warning_folder", self.lang))
             return
 
+        self._clear_log()
+
         mode = self.playlist_mode_var.get()
-        fmt = self.format_var.get()
+        fmt = self._get_format_value()
         embed_thumb = self.embed_thumbnail_var.get()
         normalize = self.normalize_var.get()
         skip_existing = self.skip_existing_var.get()
-        metadata = {key: var.get().strip() for key, var in self.meta_vars.items()}
-        metadata = {k: v for k, v in metadata.items() if v}  # usuń puste
+        if self.meta_enabled_var.get():
+            metadata = {key: var.get().strip() for key, var in self.meta_vars.items()}
+            metadata = {k: v for k, v in metadata.items() if v}  # remove empty
+        else:
+            metadata = None
         self.cancel_event.clear()
         self.current_item = None
         self.total_items = None
@@ -1144,6 +1255,8 @@ class Yt2Mp3Gui:
                 "proxy": self.proxy_var.get(),
                 "proxy_enabled": self.proxy_enabled_var.get(),
                 "user_agent": self.user_agent_var.get(),
+                "user_agent_enabled": self.user_agent_enabled_var.get(),
+                "meta_enabled": self.meta_enabled_var.get(),
                 "meta_artist": self.meta_vars["artist"].get(),
                 "meta_album": self.meta_vars["album"].get(),
                 "meta_genre": self.meta_vars["genre"].get(),
@@ -1188,7 +1301,7 @@ class Yt2Mp3Gui:
                     normalize=normalize,
                     metadata=metadata,
                     proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
-                    user_agent=resolve_user_agent_value(self.user_agent_var.get()),
+                    user_agent=resolve_user_agent_value(self.user_agent_var.get()) if self.user_agent_enabled_var.get() else None,
                     skip_existing=skip_existing,
                 )
         except yt2mp3.DownloadCancelled:
@@ -1211,12 +1324,14 @@ class Yt2Mp3Gui:
 
         if self.cancel_event.is_set() or rc == 130:
             self.progress["value"] = 0.0
+            self.progress_label.configure(text="0%")
             self._set_badge(t("badge_stopped", self.lang), PALETTE["warning"])
             self.status_var.set(t("msg_stopped", self.lang))
             return
 
         if rc == 0:
             self.progress["value"] = 100.0
+            self.progress_label.configure(text="100%")
             self._set_badge(t("badge_ready", self.lang), PALETTE["success"])
             self.status_var.set(t("log_success_download", self.lang))
             self._log(t("log_success_download", self.lang))
@@ -1224,6 +1339,7 @@ class Yt2Mp3Gui:
             messagebox.showinfo(t("dialog_success_title", self.lang), t("dialog_success_msg", self.lang))
         else:
             self.progress["value"] = 0.0
+            self.progress_label.configure(text="0%")
             self._set_badge(t("dialog_error_title", self.lang), PALETTE["error"])
             self.status_var.set(t("log_error_download", self.lang, rc=rc))
             self._log(t("log_error_download", self.lang, rc=rc))
@@ -1234,6 +1350,7 @@ class Yt2Mp3Gui:
             self.cancel_event.set()
             self.cancel_btn.configure(state="disabled")
             self.status_var.set("Zatrzymywanie pobierania…")
+            self._clear_log()
             self._log(">>> Stop: zatrzymywanie pobierania…")
 
     def _on_close(self):

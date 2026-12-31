@@ -4,9 +4,8 @@ Pure history / duplicate-detection logic: folder constants, User-Agent rotation,
 and duplicate file detection. Standalone — no imports from other yt2mp3 modules
 except ``metadata`` for ``safe_name``.
 
-``HISTORY_FILE``, ``append_history`` i ``load_history`` żyją w ``yt2mp3/__init__.py``,
-bo testy patchują ``yt2mp3.HISTORY_FILE`` i funkcje muszą korzystać z tego samego
-globalnego obiektu.
+``HISTORY_FILE``, ``append_history`` and ``load_history`` live in ``yt2mp3/__init__.py``,
+because tests patch ``yt2mp3.HISTORY_FILE`` and functions must use the same global object.
 """
 
 import os
@@ -25,7 +24,7 @@ USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
 ]
 
-# Lista (opis, ciąg User-Agent) dla GUI. None oznacza "losowy / rotacja".
+# List (description, User-Agent string) for GUI. None means "random / rotation".
 USER_AGENTS_DESCRIBED = [
     ("Losowy (rotacja)", None),
     ("Chrome (Windows)", USER_AGENTS[0]),
@@ -37,18 +36,18 @@ USER_AGENTS_DESCRIBED = [
 
 
 def get_user_agent_for_label(label):
-    """Zwraca ciąg User-Agent dla opisu z listy USER_AGENTS_DESCRIBED.
-    Dla 'Losowy (rotacja)' zwraca None (backend zastosuje rotate_user_agent())."""
+    """Returns the User-Agent string for the description from the USER_AGENTS_DESCRIBED list.
+    For 'Losowy (rotacja)' returns None (backend will apply rotate_user_agent())."""
     for desc, ua in USER_AGENTS_DESCRIBED:
         if desc == label:
             return ua
-    # Backward compatibility: jeśli label to raw ciąg UA, zwróć go jak jest.
+    # Backward compatibility: if label is a raw UA string, return it as is.
     return label
 
 
 def resolve_user_agent_value(stored_value):
-    """Rozwiązuje przechowywany użytkownik agent na ciąg do użycia przez backend.
-    None lub pusty ciąg oznacza rotację."""
+    """Resolves the stored user agent to a string for backend use.
+    None or empty string means rotation."""
     if stored_value is None or stored_value == "":
         return None
     # Sprawdź czy to opis z listy
@@ -59,7 +58,7 @@ _user_agent_index = 0
 
 
 def rotate_user_agent():
-    """Zwraca kolejny User-Agent z listy (rotacja)."""
+    """Returns the next User-Agent from the list (rotation)."""
     global _user_agent_index
     ua = USER_AGENTS[_user_agent_index % len(USER_AGENTS)]
     _user_agent_index += 1
@@ -67,15 +66,15 @@ def rotate_user_agent():
 
 
 def is_duplicate(out_root, title, artist):
-    """Sprawdza czy plik o danym tytule/artyście już istnieje w folderze docelowym."""
+    """Checks if a file with the given title/artist already exists in the destination folder."""
     stem = safe_name(title)
     if artist:
         stem = safe_name(f"{artist} - {title}")
-    # Sprawdź MP3 i MP4
+    # Check MP3 and MP4
     for ext in ("mp3", "mp4"):
         if (out_root / f"{stem}.{ext}").exists():
             return True
-        # Sprawdź też z numeracją (1), (2) itp.
+        # Also check with numbering (1), (2) etc.
         for i in range(1, 10):
             if (out_root / f"{stem} ({i}).{ext}").exists():
                 return True

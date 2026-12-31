@@ -14,27 +14,27 @@ import urllib.error
 
 
 def _no_window_kwargs():
-    """Typowe flagi CREATE_NO_WINDOW dla subprocess na Windows."""
+    """Common CREATE_NO_WINDOW flags for subprocess on Windows."""
     if os.name == "nt":
         return {"creationflags": subprocess.CREATE_NO_WINDOW}
     return {}
 
 
 def _ffmpeg_candidates():
-    """Typowe lokalizacje ffmpeg na Windows, które mogą nie być w PATH."""
+    """Typical ffmpeg locations on Windows that may not be in PATH."""
     candidates = [
         r"C:\ffmpeg\bin\ffmpeg.exe",
         r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
         r"C:\Program Files (x86)\ffmpeg\bin\ffmpeg.exe",
     ]
-    # Narzędzia dostarczane przez Hermes (WindowsApps).
+    # Tools provided by Hermes (WindowsApps).
     hermes_base = Path("C:/Program Files/WindowsApps")
     if hermes_base.exists():
         for match in hermes_base.glob(
             "NousResearchInc.HermesAgent_*/app/resources/agent-payload/tools/ffmpeg-*/bin/ffmpeg.exe"
         ):
             candidates.append(str(match))
-    # Domyślna lokalizacja winget (wersjonowane podfoldery).
+    # Default winget location (versioned subfolders).
     winget_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
     if winget_base.exists():
         for match in winget_base.rglob("ffmpeg.exe"):
@@ -43,18 +43,18 @@ def _ffmpeg_candidates():
 
 
 def find_ffmpeg():
-    """Zwraca ścieżkę do ffmpeg.exe lub None, jeśli nie znaleziono."""
-    # 1) Już w PATH
+    """Returns the path to ffmpeg.exe or None if not found."""
+    # 1) Already in PATH
     which = shutil.which("ffmpeg")
     if which:
         return which
 
-    # 2) Typowe lokalizacje na dysku
+    # 2) Typical disk locations
     for cand in _ffmpeg_candidates():
         if Path(cand).exists():
             return cand
 
-    # 3) Fallback: natywne `where ffmpeg.exe`
+    # 3) Fallback: native `where ffmpeg.exe`
     try:
         result = subprocess.run(
             ["where", "ffmpeg.exe"],
@@ -72,7 +72,7 @@ def find_ffmpeg():
 
 
 def download_thumbnail(info, out_dir, ffmpeg_path=None):
-    """Pobiera miniaturę (okładkę) z YouTube i zwraca ścieżkę do pliku lub None."""
+    """Downloads a thumbnail (cover) from YouTube and returns the file path or None."""
     thumb_url = info.get("thumbnail")
     if not thumb_url:
         return None

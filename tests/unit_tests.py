@@ -593,7 +593,7 @@ class TestTwitchSupport(unittest.TestCase):
     def test_format_download_error_sub_only(self):
         err = Exception("This video is only available to subscribers.")
         formatted = _format_download_error("https://www.twitch.tv/videos/123456789", err)
-        self.assertIn("subskrybentów", formatted)
+        self.assertIn("subscriber-only", formatted)
 
     def test_progress_hook_live_stream_output(self):
         import yt2mp3

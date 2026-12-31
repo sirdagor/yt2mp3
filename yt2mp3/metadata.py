@@ -31,7 +31,7 @@ TIMESTAMP_TRAILING = re.compile(
 
 
 def time_to_seconds(t):
-    """Konwertuje 'MM:SS' lub 'HH:MM:SS' na sekundy (int)."""
+    """Converts 'MM:SS' or 'HH:MM:SS' to seconds (int)."""
     parts = [int(p) for p in t.split(":")]
     if len(parts) == 3:
         return parts[0] * 3600 + parts[1] * 60 + parts[2]
@@ -39,14 +39,14 @@ def time_to_seconds(t):
 
 
 def safe_name(name, max_len=150):
-    """Bezpieczna nazwa pliku: usuwa znaki niedozwolone w Windows, obcina, czyści."""
+    """Safe filename: removes characters not allowed on Windows, truncates, cleans."""
     name = sanitize_filename(name or "unknown", restricted=True) or "unknown"
     name = name.strip().strip(" .")
     return name[:max_len] or "unknown"
 
 
 def build_metadata_args(metadata):
-    """Zwraca listę argumentów ffmpeg -metadata na podstawie dict metadanych."""
+    """Returns a list of ffmpeg -metadata arguments based on the metadata dict."""
     if not metadata:
         return []
     args = []
@@ -69,7 +69,7 @@ def build_metadata_args(metadata):
 
 
 def extract_metadata_from_info(info):
-    """Wyciąga dostępne metadane z info_dict yt-dlp i parsuje opis YouTube."""
+    """Extracts available metadata from yt-dlp info_dict and parses the YouTube description."""
     metadata = {}
     title = info.get("title") or ""
     description = info.get("description") or ""
@@ -77,7 +77,7 @@ def extract_metadata_from_info(info):
     upload_date = info.get("upload_date") or ""
     webpage_url = info.get("webpage_url") or ""
 
-    # --- Podstawowe pola z info_dict ---
+    # --- Basic fields from info_dict ---
     for key in ("title", "artist", "album", "genre", "composer"):
         val = info.get(key)
         if val:
@@ -97,13 +97,13 @@ def extract_metadata_from_info(info):
             metadata["track"] = str(val)
             break
 
-    # --- Automatyczne parsowanie opisu YouTube ---
+    # --- Automatic YouTube description parsing ---
     desc_meta = _parse_description_metadata(description)
     for key, val in desc_meta.items():
         if key not in metadata or not metadata[key]:
             metadata[key] = val
 
-    # --- Artysta: fallback z tytułu "Artysta - Tytuł" lub z uploader ---
+    # --- Artist: fallback from title "Artist - Title" or from uploader ---
     if not metadata.get("artist"):
         if uploader and uploader.lower() not in ("youtube", "youtube music", "topic"):
             metadata["artist"] = uploader
@@ -112,14 +112,14 @@ def extract_metadata_from_info(info):
             if len(candidate) < 100:
                 metadata["artist"] = candidate
 
-    # --- Rok: fallback z upload_date (YYYYMMDD -> YYYY) ---
+    # --- Year: fallback from upload_date (YYYYMMDD -> YYYY) ---
     if not metadata.get("date") and upload_date:
         try:
             metadata["date"] = str(int(upload_date[:4]))
         except (ValueError, IndexError):
             pass
 
-    # --- Komentarz: opis lub URL źródła ---
+    # --- Comment: description or source URL ---
     if not metadata.get("comment"):
         if description:
             metadata["comment"] = description[:500].strip()
@@ -130,14 +130,14 @@ def extract_metadata_from_info(info):
 
 
 def _parse_description_metadata(description):
-    """Parsuje opis YouTube w poszukiwaniu artysty, albumu, gatunku, roku."""
+    """Parses the YouTube description for artist, album, genre, year."""
     metadata = {}
     if not description:
         return metadata
 
     lines = [line.strip() for line in description.splitlines() if line.strip()]
 
-    # Wzorce klucz-wartość: "Artist: ...", "Album: ...", "Genre: ...", "Year: ...", "Released: ..."
+    # Key-value patterns: "Artist: ...", "Album: ...", "Genre: ...", "Year: ...", "Released: ..."
     kv_patterns = {
         "artist": r"(?:artist|wykonawca|artysta)\s*[:=]\s*(.+)",
         "album": r"(?:album|płyta)\s*[:=]\s*(.+)",
@@ -162,7 +162,7 @@ def _parse_description_metadata(description):
                 metadata["date"] = m.group(1)
                 break
 
-    # Artysta z linii typu "Artysta - Tytuł" jeśli opis zaczyna się od takiej linii
+    # Artist from lines like "Artist - Title" if description starts with such a line
     if "artist" not in metadata and lines:
         first_line = lines[0]
         if " - " in first_line and len(first_line) < 150:
@@ -174,7 +174,7 @@ def _parse_description_metadata(description):
 
 
 def merge_metadata(info_metadata, user_metadata):
-    """Łączy metadane z yt-dlp z tymi podanymi przez użytkownika (użytkownik ma priorytet)."""
+    """Merges yt-dlp metadata with user-provided metadata (user takes priority)."""
     merged = dict(info_metadata)
     for key, val in (user_metadata or {}).items():
         if val is not None and str(val).strip():
@@ -183,7 +183,7 @@ def merge_metadata(info_metadata, user_metadata):
 
 
 def parse_description_timestamps(description):
-    """Parsuje MM:SS / HH:MM:SS z opisu filmu i zwraca posortowaną listę (sekundy, tytuł)."""
+    """Parses MM:SS / HH:MM:SS from video description and returns a sorted list of (seconds, title)."""
     entries = {}
     for pattern in (TIMESTAMP_LEADING, TIMESTAMP_TRAILING):
         for m in pattern.finditer(description or ""):
