@@ -1221,11 +1221,11 @@ def _handle_playlist_parallel(
                 future.cancel()
                 continue
             try:
-                future.result(timeout=300)
+                future.result(timeout=60)
             except DownloadCancelled:
                 print(f"UWAGA: Utwór {idx + 1}/{total} anulowany.", flush=True)
             except TimeoutError:
-                print(f"UWAGA: Utwór {idx + 1}/{total} przekroczył limit czasu (5 min).", flush=True)
+                print(f"UWAGA: Utwór {idx + 1}/{total} przekroczył limit czasu (1 min).", flush=True)
             except Exception as e:
                 # Jeden błąd utworu nie przerywa całej playlisty
                 print(f"UWAGA: Błąd utworu {idx + 1}/{total}: {e}", flush=True)
@@ -1295,7 +1295,7 @@ def handle_playlist(
             cancel_event=cancel_event,
         )
 
-    print(f"Gotowe: playlista zapisana do {playlist_dir}")
+    print(f"Gotowe: playlista zapisana do {playlist_dir}", flush=True)
 
 
 # ── Main download logic ──
