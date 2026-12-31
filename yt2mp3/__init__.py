@@ -1183,6 +1183,7 @@ def _handle_playlist_parallel(
     cancel_event=None,
 ):
     """Równoległe pobieranie wpisów playlisty przez ThreadPoolExecutor."""
+    global _current_playlist_total, _last_item_reported
     total = len(entries)
     _current_playlist_total = total or None
     _last_item_reported = None
@@ -1220,9 +1221,11 @@ def _handle_playlist_parallel(
                 future.cancel()
                 continue
             try:
-                future.result()
+                future.result(timeout=300)
             except DownloadCancelled:
                 print(f"UWAGA: Utwór {idx + 1}/{total} anulowany.", flush=True)
+            except TimeoutError:
+                print(f"UWAGA: Utwór {idx + 1}/{total} przekroczył limit czasu (5 min).", flush=True)
             except Exception as e:
                 # Jeden błąd utworu nie przerywa całej playlisty
                 print(f"UWAGA: Błąd utworu {idx + 1}/{total}: {e}", flush=True)

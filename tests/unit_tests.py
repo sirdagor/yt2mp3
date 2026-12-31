@@ -1114,6 +1114,64 @@ class TestPlaylistParallel(unittest.TestCase):
         if hist_file.exists():
             hist_file.unlink()
 
+    @patch("yt2mp3.yt_dlp")
+    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.download_thumbnail", return_value=None)
+    def test_parallel_playlist_one_entry_hangs_still_returns(
+        self, mock_thumb, mock_meta, mock_yt_dlp
+    ):
+        """handle_playlist kończy się nawet gdy jeden wątek się zawiesi (timeout 5 min)."""
+        from yt2mp3 import handle_playlist
+        from pathlib import Path
+        import tempfile
+        import threading
+        import time
+
+        info = {
+            "_type": "playlist",
+            "title": "Test Playlista",
+            "playlist_count": 3,
+            "entries": [
+                {"url": "https://youtube.com/watch?v=1", "title": "Utwor 1"},
+                {"url": "https://youtube.com/watch?v=2", "title": "Utwor 2"},
+                {"url": "https://youtube.com/watch?v=3", "title": "Utwor 3"},
+            ],
+        }
+
+        hang_event = threading.Event()
+
+        def side_effect(urls):
+            if "v=2" in urls[0]:
+                hang_event.wait(timeout=2)  # symuluje zawieszenie yt-dlp
+                raise Exception("Symulowane zawieszenie / błąd sieci")
+            for i in range(1, 4):
+                p = Path(f"/tmp/test_parallel_hang/{i:02d} - Utwor {i}.mp3")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"audio")
+
+        mock_ydl_instance = MagicMock()
+        mock_ydl_instance.download.side_effect = side_effect
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            playlist_dir = out_root / "Test Playlista"
+            playlist_dir.mkdir(parents=True, exist_ok=True)
+            for i in range(1, 4):
+                (playlist_dir / f"{i:02d} - Utwor {i}.mp3").write_bytes(b"audio")
+
+        start = time.time()
+        handle_playlist(
+            "https://youtube.com/playlist?list=PL123",
+            info,
+            out_root,
+            media_format="mp3",
+            max_workers=3,
+        )
+        elapsed = time.time() - start
+
+        self.assertLess(elapsed, 10, f"handle_playlist zawisł na {elapsed:.1f}s")
+
 
 if __name__ == "__main__":
     unittest.main()
