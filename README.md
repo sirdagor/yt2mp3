@@ -6,7 +6,7 @@ Desktop tool for downloading audio/video from **any service supported by yt-dlp*
 
 - **Any yt-dlp-supported service** — paste a URL from YouTube, Spotify, Twitch, Kick, Vimeo, Facebook, Instagram, SoundCloud, etc. yt-dlp handles the extraction natively.
 - **Single video/track** → one MP3/MP4 file
-- **Playlist** → each track as a separate MP3 with `NN - Title.mp3` naming inside a playlist folder
+- **Playlist** → each track as a separate MP3 with `NN - Title.mp3` naming inside a playlist folder. Parallel downloads are supported via the **"Użyj wątków dla playlisty"** checkbox (1–16 threads) in GUI or `--workers N` in CLI (default `4`, only applies to playlists).
 - **YouTube Mix (`list=RD...`)** → automatically downloads only the linked track by default (use `--playlist` to download the entire Mix)
 - **Video with chapters** → split into per-chapter MP3s via `yt-dlp --split-chapters`
 - **Video without chapters, but with timestamps in description** → parses `MM:SS` / `HH:MM:SS` from the description, downloads full audio to a temp folder, then cuts with `ffmpeg` into individual MP3s with title + track metadata; temp file is deleted afterwards
@@ -91,7 +91,8 @@ python -m yt2mp3 --format mp4 "https://vimeo.com/..."
 python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
 python -m yt2mp3 --urls-file urls.txt
 python -m yt2mp3 --skip-existing --force "https://youtube.com/watch?v=..."
-python -m yt2mp3 --retag downloaded_song.mp3 --artist "Nowy Artysta" --album "Nowy Album"
+python -m yt2mp3 --workers 4 "https://youtube.com/playlist?list=PL..."
+python -m yt2mp3 --retag downloaded_song.mp3 --artist "New Artist" --album "New Album"
 ```
 
 ## Build standalone .exe (Windows only)
@@ -111,6 +112,7 @@ Result: `dist\yt2mp3_gui.exe`
 - **Język z flagą** — przycisk języka (🇺🇸 English / 🇪🇸 Español / 🇵🇱 Polski) w nagłówku obok przełącznika ciemny/jasny
 - **Ukryte uwagi techniczne** — ostrzeżenia yt-dlp o deno/EJS challenge solver nie zaśmiecają logu; dostępne przez przycisk **⚠️ Uwagi techniczne**
 - **Ciemne selectboxy** — pola wyboru formatu, proxy i user-agent są czytelne w trybie ciemnym
+- **Wątki dla playlisty** — checkbox "Użyj wątków dla playlisty" odblokowuje Spinbox 1–16 wątków. Aktywny tylko gdy wybrany jest tryb "Cała lista / Mix". Gdy odznaczony — pobieranie playlisty idzie sekwencyjnie. Zapisywane w `yt2mp3_config.json`.
 
 ## Retagowanie istniejących plików
 
@@ -172,7 +174,7 @@ Personal use. yt-dlp, ffmpeg, and spotdl retain their own licenses.
 
 ## Tests
 
-Unit tests live in `tests/unit_tests.py` (80 tests) and cover:
+Unit tests live in `tests/unit_tests.py` (85 tests) and cover:
 
 - `time_to_seconds` — MM:SS and HH:MM:SS parsing
 - `safe_name` — Windows-invalid characters, truncation, empty/None
