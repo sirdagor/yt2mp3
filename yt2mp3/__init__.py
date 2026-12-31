@@ -144,6 +144,7 @@ def _check_cancelled(cancel_event=None):
 # ── yt-dlp hooks (patched by tests) ──
 def progress_hook(d, cancel_event=None):
     """Displays yt-dlp download progress in console / GUI logs."""
+    global _last_item_reported
     _check_cancelled(cancel_event)
 
     info = d.get("info_dict") or {}
