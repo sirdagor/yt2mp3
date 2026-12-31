@@ -460,6 +460,9 @@ class Yt2Mp3Gui:
         self.cancel_event = threading.Event()
         self.current_item = None
         self.total_items = None
+        # Ukryte uwagi techniczne (deno/EJS challenge solver itp.) — zwijane w logu
+        self.hidden_technical_warnings = []
+        self.technical_warnings_shown = False
 
         self._setup_styles()
         self._build_ui()
@@ -624,6 +627,7 @@ class Yt2Mp3Gui:
         self.log.tag_config("success", foreground=PALETTE["success"])
         self.log.tag_config("warning", foreground=PALETTE["warning"])
         self.log.tag_config("error", foreground=PALETTE["error"])
+        self.log.tag_config("technical", foreground=PALETTE["muted"])
 
     def _toggle_theme(self):
         new_theme = "light" if self.theme_var.get() == "dark" else "dark"
@@ -689,10 +693,10 @@ class Yt2Mp3Gui:
         self.url_entry = ttk.Entry(url_row, textvariable=self.url_var, style="Modern.TEntry")
         self.url_entry.pack(side="left", fill="x", expand=True)
         self.url_entry.bind("<Return>", lambda _e: self._start_download())
-        ttk.Button(url_row, text=t("url_paste", self.lang), style="Secondary.TButton", command=self._paste).pack(
+        ttk.Button(url_row, text="📋 " + t("url_paste", self.lang), style="Secondary.TButton", command=self._paste).pack(
             side="left", padx=(8, 0)
         )
-        ttk.Button(url_row, text=t("url_clear", self.lang), style="Secondary.TButton", command=lambda: self.url_var.set("")).pack(
+        ttk.Button(url_row, text="🗑️ " + t("url_clear", self.lang), style="Secondary.TButton", command=lambda: self.url_var.set("")).pack(
             side="left", padx=(6, 0)
         )
 
@@ -869,10 +873,10 @@ class Yt2Mp3Gui:
         self.folder_var = tk.StringVar(value=default_dir)
         self.folder_entry = ttk.Entry(folder_row, textvariable=self.folder_var, style="Modern.TEntry")
         self.folder_entry.pack(side="left", fill="x", expand=True)
-        ttk.Button(folder_row, text=t("folder_browse", self.lang), style="Secondary.TButton", command=self._browse).pack(
+        ttk.Button(folder_row, text="📁 " + t("folder_browse", self.lang), style="Secondary.TButton", command=self._browse).pack(
             side="left", padx=(8, 0)
         )
-        ttk.Button(folder_row, text=t("folder_open", self.lang), style="Secondary.TButton", command=self._open_folder).pack(
+        ttk.Button(folder_row, text="📂 " + t("folder_open", self.lang), style="Secondary.TButton", command=self._open_folder).pack(
             side="left", padx=(6, 0)
         )
 
@@ -881,13 +885,13 @@ class Yt2Mp3Gui:
         action_row.pack(fill="x", pady=(0, 8))
 
         self.download_btn = ttk.Button(
-            action_row, text=t("btn_download", self.lang, fmt="MP3"), style="Primary.TButton", command=self._start_download
+            action_row, text="⬇️ " + t("btn_download", self.lang, fmt="MP3"), style="Primary.TButton", command=self._start_download
         )
         self.download_btn.pack(side="left")
         self._update_download_button_label()
 
         self.cancel_btn = ttk.Button(
-            action_row, text=t("btn_stop", self.lang), style="Stop.TButton", command=self._cancel, state="disabled"
+            action_row, text="⏹️ " + t("btn_stop", self.lang), style="Stop.TButton", command=self._cancel, state="disabled"
         )
         self.cancel_btn.pack(side="left", padx=(8, 0))
 
@@ -912,6 +916,9 @@ class Yt2Mp3Gui:
         self.lang_btn.pack(side="right", padx=(0, 6))
 
         ttk.Button(action_row, text=t("btn_clear_logs", self.lang), style="Secondary.TButton", command=self._clear_log).pack(
+            side="right", padx=(0, 8)
+        )
+        ttk.Button(action_row, text="⚠️ Uwagi techniczne", style="Secondary.TButton", command=self._toggle_technical_warnings).pack(
             side="right", padx=(0, 8)
         )
 
@@ -961,6 +968,7 @@ class Yt2Mp3Gui:
         self.log.tag_config("success", foreground=PALETTE["success"])
         self.log.tag_config("warning", foreground=PALETTE["warning"])
         self.log.tag_config("error", foreground=PALETTE["error"])
+        self.log.tag_config("technical", foreground=PALETTE["muted"])
 
         # Download history tab
         hist_card, hist_inner = self._make_card(container)
@@ -996,14 +1004,14 @@ class Yt2Mp3Gui:
         hist_btn_row = ttk.Frame(hist_row, style="CardInner.TFrame")
         hist_btn_row.pack(side="right", fill="y", padx=(8, 0))
 
-        ttk.Button(hist_btn_row, text=t("history_clear", self.lang), style="Secondary.TButton", command=self._clear_history).pack(fill="x", pady=(0, 4))
-        ttk.Button(hist_btn_row, text=t("history_export", self.lang), style="Secondary.TButton", command=self._export_history).pack(fill="x")
+        ttk.Button(hist_btn_row, text="🗑️ " + t("history_clear", self.lang), style="Secondary.TButton", command=self._clear_history).pack(fill="x", pady=(0, 4))
+        ttk.Button(hist_btn_row, text="📤 " + t("history_export", self.lang), style="Secondary.TButton", command=self._export_history).pack(fill="x")
 
         self._refresh_history()
 
     def _update_download_button_label(self):
         fmt = (self._get_format_value() or "mp3").upper()
-        self.download_btn.configure(text=t("btn_download", self.lang, fmt=fmt))
+        self.download_btn.configure(text="⬇️ " + t("btn_download", self.lang, fmt=fmt))
 
     def _get_format_value(self):
         """Returns the internal format value (e.g. 'mp3') for the current combobox label."""
@@ -1063,11 +1071,48 @@ class Yt2Mp3Gui:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
+        # Przy czyszczeniu logu kasujemy też ukryte uwagi techniczne
+        self.hidden_technical_warnings = []
+        self.technical_warnings_shown = False
+
+    def _toggle_technical_warnings(self):
+        """Rozwija/zwija ukryte uwagi techniczne (deno/EJS challenge solver) w logu."""
+        if not self.hidden_technical_warnings:
+            self._log("Brak ukrytych uwag technicznych.")
+            return
+        if self.technical_warnings_shown:
+            # Zwijamy: usuwamy rozwinięte linie, zostawiamy jedną zwięzłą
+            self.log.configure(state="normal")
+            # Znajdź i usuń wszystkie linie z tagiem "technical_detail"
+            # (proste podejście: wyczyść i odbuduj log z zachowaniem nie-technicznych linii)
+            content = self.log.get("1.0", "end").splitlines()
+            self.log.delete("1.0", "end")
+            for line in content:
+                if line.strip() and not line.startswith("    • "):
+                    self.log.insert("end", line + "\n")
+            self.log.configure(state="disabled")
+            self.technical_warnings_shown = False
+            self._log(f"⚠️ Ukryte uwagi techniczne ({len(self.hidden_technical_warnings)}) — kliknij, aby rozwinąć", tag="technical")
+        else:
+            # Rozwijamy: wstawiamy szczegóły po ostatniej linii
+            self.log.configure(state="normal")
+            self.log.insert("end", "\n--- Szczegóły uwag technicznych ---\n", "technical")
+            for i, w in enumerate(self.hidden_technical_warnings, 1):
+                self.log.insert("end", f"    • {i}. {w}\n", "technical")
+            self.log.insert("end", "--- Koniec szczegółów ---\n", "technical")
+            self.log.see("end")
+            self.log.configure(state="disabled")
+            self.technical_warnings_shown = True
 
     def _refresh_history(self):
         self.hist_log.configure(state="normal")
         self.hist_log.delete("1.0", "end")
-        history = yt2mp3.load_history()
+        try:
+            history = yt2mp3.load_history()
+        except Exception as e:  # noqa: BLE001
+            self.hist_log.insert("end", f"Błąd odczytu historii: {e}\n")
+            self.hist_log.configure(state="disabled")
+            return
         if not history:
             self.hist_log.insert("end", t("history_empty", self.lang) + "\n")
         else:
@@ -1083,7 +1128,10 @@ class Yt2Mp3Gui:
         self.hist_log.configure(state="disabled")
 
     def _clear_history(self):
-        yt2mp3.HISTORY_FILE.write_text("[]", encoding="utf-8") if yt2mp3.HISTORY_FILE.exists() else None
+        try:
+            yt2mp3.HISTORY_FILE.write_text("[]", encoding="utf-8") if yt2mp3.HISTORY_FILE.exists() else None
+        except Exception as e:  # noqa: BLE001
+            self._log(f"Błąd czyszczenia historii: {e}")
         self._refresh_history()
 
     def _export_history(self):
@@ -1167,6 +1215,17 @@ class Yt2Mp3Gui:
             self.status_var.set(
                 f"{prefix}{parsed['pct']:.1f}% • {parsed['speed']} • ETA {parsed['eta']} • {parsed['file']}"
             )
+            return
+
+        # Ukryte uwagi techniczne (deno / EJS challenge solver) — nie zaśmiecają logu,
+        # trafiają do zwijanej listy którą można rozwinąć przyciskiem obok logów.
+        if line.startswith("UWAGA:") and any(
+            k in line for k in ("Remote component challenge solver", "challenge solving failed", "EJS")
+        ):
+            self.hidden_technical_warnings.append(line)
+            if not self.technical_warnings_shown:
+                self._set_badge(t("badge_ready", self.lang), PALETTE["warning"])
+                self._log(f"⚠️ Ukryte uwagi techniczne ({len(self.hidden_technical_warnings)}) — kliknij, aby rozwinąć", tag="technical")
             return
 
         # Only lines that don't match any progress/item/live pattern go to the log.
