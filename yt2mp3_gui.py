@@ -462,6 +462,7 @@ class Yt2Mp3Gui:
         self.cancel_event = threading.Event()
         self.current_item = None
         self.total_items = None
+        self.completed_items = set()
         # Ukryte uwagi techniczne (deno/EJS challenge solver itp.) — zwijane w logu
         self.hidden_technical_warnings = []
         self.technical_warnings_shown = False
@@ -1204,22 +1205,29 @@ class Yt2Mp3Gui:
     def _handle_output_line(self, line):
         item = parse_item_line(line)
         if item:
-            self.current_item = item["index"]
-            self.total_items = item["total"]
-            self._set_badge(t("status_item", self.lang, idx=self.current_item, total=self.total_items), PALETTE["info"])
+            idx = item["index"]
+            total = item["total"]
+            self.total_items = total
+            self.completed_items.add(idx)
+            # Postęp tylko w przód: liczba unikalnych elementów, które começaram się pobierać
+            done = len(self.completed_items)
+            pct = (done / max(1, total)) * 100.0
+            self.current_item = idx
+            self._set_badge(t("status_item", self.lang, idx=done, total=total), PALETTE["info"])
             if item["name"]:
                 self.progress.stop()
                 self.progress.configure(mode="determinate", maximum=100.0)
-                self.progress["value"] = (self.current_item / max(1, self.total_items)) * 100.0
+                self.progress["value"] = pct
                 self.status_var.set(
-                    t("status_item", self.lang, idx=self.current_item, total=self.total_items)
+                    t("status_item", self.lang, idx=done, total=total)
                     + f" • Cięcie ffmpeg • {item['name']}"
                 )
             else:
+                self.progress["value"] = pct
                 self.status_var.set(
-                    t("status_item", self.lang, idx=self.current_item, total=self.total_items) + "…"
+                    t("status_item", self.lang, idx=done, total=total) + "…"
                 )
-                self._log(t("status_item", self.lang, idx=self.current_item, total=self.total_items))
+                self._log(t("status_item", self.lang, idx=done, total=total))
             return
 
         live = parse_live_progress_line(line)
@@ -1228,8 +1236,9 @@ class Yt2Mp3Gui:
                 self.progress.configure(mode="indeterminate")
                 self.progress.start(12)
             self._set_badge(t("badge_live", self.lang), PALETTE["accent"])
+            done = len(self.completed_items) if self.total_items else 0
             prefix = (
-                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
+                t("status_item", self.lang, idx=done, total=self.total_items) + " • "
                 if self.current_item and self.total_items
                 else ""
             )
@@ -1245,8 +1254,9 @@ class Yt2Mp3Gui:
                 self.progress.configure(mode="determinate", maximum=100.0)
             self.progress["value"] = parsed["pct"]
             self.progress_label.configure(text=f"{parsed['pct']:.0f}%")
+            done = len(self.completed_items) if self.total_items else 0
             prefix = (
-                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
+                t("status_item", self.lang, idx=done, total=self.total_items) + " • "
                 if self.current_item and self.total_items
                 else ""
             )
@@ -1273,13 +1283,21 @@ class Yt2Mp3Gui:
         elif line.startswith(("Wykryto playlistę:", "Wykryto utwór Spotify:", "Spotify:")):
             self.status_var.set(line)
         elif line.startswith("[download] Zakończono"):
-            self.progress["value"] = 100.0
-            prefix = (
-                t("status_item", self.lang, idx=self.current_item, total=self.total_items) + " • "
-                if self.current_item and self.total_items
-                else ""
-            )
-            self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
+            if self.total_items and self.completed_items:
+                # W trybie playlisty pasek jest sterowany liniami [item] N/M,
+                # nie przeskakuj do 100% przy pierwszym zakończonym pliku.
+                done = len(self.completed_items)
+                pct = (done / max(1, self.total_items)) * 100.0
+                self.progress["value"] = pct
+                prefix = (
+                    t("status_item", self.lang, idx=done, total=self.total_items) + " • "
+                    if self.total_items
+                    else ""
+                )
+                self.status_var.set(f"{prefix}Konwersja do MP3 (ffmpeg)…")
+            else:
+                self.progress["value"] = 100.0
+                self.status_var.set("Konwersja do MP3 (ffmpeg)…")
         elif "@url:" in line and ("DuckDuckGo" in line or "Context Warnings" in line):
             # DuckDuckGo / kontekstowe ostrzeżenia — nie błędy, nie zaśmiecają logu.
             return
@@ -1334,6 +1352,7 @@ class Yt2Mp3Gui:
         self.cancel_event.clear()
         self.current_item = None
         self.total_items = None
+        self.completed_items = set()
         self.download_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
         self._set_badge(t("status_downloading", self.lang), PALETTE["info"])
