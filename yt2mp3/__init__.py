@@ -215,9 +215,16 @@ def ensure_ffmpeg():
 
 
 def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False, metadata=None):
-    """Adds cover as ID3 attachment and optionally normalizes loudness via ffmpeg."""
-    tmp_path = audio_path.with_suffix(".tmp_cover.mp3")
+    """Adds cover as ID3 attachment and optionally normalizes loudness via ffmpeg.
+
+    Writes to the system temp directory to avoid write failures on network/external drives.
+    """
+    import tempfile
+
+    audio_path = Path(audio_path)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
+    tmp_dir = Path(tempfile.gettempdir())
+    tmp_path = tmp_dir / f"{audio_path.stem}_cover.mp3"
     cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     cmd += ["-i", str(audio_path)]
     if cover_path and cover_path.exists():
@@ -235,39 +242,98 @@ def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False,
         cmd += ['-metadata:s:v', "comment=\"Cover (front)\""]
     cmd += ["-id3v2_version", "3"]
     cmd += [str(tmp_path)]
-    subprocess.run(cmd, check=True, **_no_window_kwargs())
+    try:
+        result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
+    except FileNotFoundError:
+        die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+    if result.returncode != 0:
+        err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
+        raise subprocess.CalledProcessError(
+            result.returncode, cmd, output=result.stdout, stderr=err
+        )
     if tmp_path.exists():
-        tmp_path.replace(audio_path)
+        try:
+            shutil.move(str(tmp_path), str(audio_path))
+        except OSError as e:
+            try:
+                tmp_path.replace(audio_path)
+            except OSError:
+                raise subprocess.CalledProcessError(
+                    1, cmd, stderr=f"Nie można zastąpić pliku {audio_path}: {e}"
+                )
+    if tmp_path.exists():
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
 
 
 def embed_metadata_only(path, metadata, ffmpeg_path=None):
-    """Adds/updates ID3 metadata in an existing MP3/MP4 file without re-encoding audio."""
-    tmp_path = path.with_suffix(path.suffix + ".tmp_meta")
+    """Adds/updates ID3 metadata in an existing MP3/MP4 file without re-encoding audio.
+
+    Writes to the system temp directory (not next to the source file) to avoid
+    write failures on network/external drives, then atomically moves into place.
+    """
+    import tempfile
+
+    path = Path(path)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
+    tmp_dir = Path(tempfile.gettempdir())
+    tmp_path = tmp_dir / f"{path.stem}_meta{path.suffix}"
     cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     cmd += ["-i", str(path)]
     cmd += ["-c", "copy"]
     cmd += build_metadata_args(metadata or {})
     cmd += ["-id3v2_version", "3"]
     cmd += [str(tmp_path)]
-    subprocess.run(cmd, check=True, **_no_window_kwargs())
+    try:
+        result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
+    except FileNotFoundError:
+        die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+    if result.returncode != 0:
+        err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
+        raise subprocess.CalledProcessError(
+            result.returncode, cmd, output=result.stdout, stderr=err
+        )
     if tmp_path.exists():
-        tmp_path.replace(path)
+        try:
+            shutil.move(str(tmp_path), str(path))
+        except OSError as e:
+            # Fallback: try replace if move fails (e.g. cross-device on some systems)
+            try:
+                tmp_path.replace(path)
+            except OSError:
+                raise subprocess.CalledProcessError(
+                    1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
+                )
+    # Clean up any leftover temp file
+    if tmp_path.exists():
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
 
 
 def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=False):
-    """Assigns/updates metadata and optionally cover in an existing MP3/MP4 file without re-downloading."""
+    """Assigns/updates metadata and optionally cover in an existing MP3/MP4 file without re-downloading.
+
+    All temp files are written to the system temp directory to avoid write failures
+    on network/external drives.
+    """
+    import tempfile
+
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Plik nie istnieje: {path}")
+    ffmpeg_bin = ffmpeg_path or "ffmpeg"
+    tmp_dir = Path(tempfile.gettempdir())
 
     # 1) ID3 metadata without re-encoding
     embed_metadata_only(path, metadata, ffmpeg_path=ffmpeg_path)
 
     # 2) Optional loudness normalization (requires audio re-encoding)
     if normalize:
-        tmp_path = path.with_suffix(path.suffix + ".tmp_norm")
-        ffmpeg_bin = ffmpeg_path or "ffmpeg"
+        tmp_path = tmp_dir / f"{path.stem}_norm{path.suffix}"
         cmd = [
             ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(path),
@@ -277,14 +343,34 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
         ]
         cmd += build_metadata_args(metadata or {})
         cmd += [str(tmp_path)]
-        subprocess.run(cmd, check=True, **_no_window_kwargs())
+        try:
+            result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
+        except FileNotFoundError:
+            die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+        if result.returncode != 0:
+            err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
+            raise subprocess.CalledProcessError(
+                result.returncode, cmd, output=result.stdout, stderr=err
+            )
         if tmp_path.exists():
-            tmp_path.replace(path)
+            try:
+                shutil.move(str(tmp_path), str(path))
+            except OSError as e:
+                try:
+                    tmp_path.replace(path)
+                except OSError:
+                    raise subprocess.CalledProcessError(
+                        1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
+                    )
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
     # 3) Optional cover (requires video stream re-encoding)
     if cover_path and Path(cover_path).exists():
-        tmp_path = path.with_suffix(path.suffix + ".tmp_cover")
-        ffmpeg_bin = ffmpeg_path or "ffmpeg"
+        tmp_path = tmp_dir / f"{path.stem}_cover{path.suffix}"
         cmd = [
             ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(path),
@@ -298,9 +384,30 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
         ]
         cmd += build_metadata_args(metadata or {})
         cmd += [str(tmp_path)]
-        subprocess.run(cmd, check=True, **_no_window_kwargs())
+        try:
+            result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
+        except FileNotFoundError:
+            die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+        if result.returncode != 0:
+            err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
+            raise subprocess.CalledProcessError(
+                result.returncode, cmd, output=result.stdout, stderr=err
+            )
         if tmp_path.exists():
-            tmp_path.replace(path)
+            try:
+                shutil.move(str(tmp_path), str(path))
+            except OSError as e:
+                try:
+                    tmp_path.replace(path)
+                except OSError:
+                    raise subprocess.CalledProcessError(
+                        1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
+                    )
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
     return path
 

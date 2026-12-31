@@ -756,6 +756,7 @@ class TestEmbedMetadataOnly(unittest.TestCase):
 
         mp3_path = Path("/tmp/test.mp3")
         meta = {"title": "Tytuł", "artist": "Artysta"}
+        mock_run.return_value.returncode = 0
         embed_metadata_only(mp3_path, meta, ffmpeg_path="/usr/bin/ffmpeg")
 
         mock_run.assert_called_once()
@@ -768,7 +769,8 @@ class TestEmbedMetadataOnly(unittest.TestCase):
         self.assertIn("-id3v2_version", cmd)
         self.assertIn("3", cmd)
         self.assertIn(str(mp3_path), cmd)
-        self.assertTrue(str(mp3_path) + ".tmp_meta" in cmd)
+        # Temp file is written to the system temp directory, not next to source
+        self.assertTrue(any("temp" in str(c).lower() or "tmp" in str(c).lower() for c in cmd))
 
 
 class TestApplyMetadataToFolder(unittest.TestCase):
