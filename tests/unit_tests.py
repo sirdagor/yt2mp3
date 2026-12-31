@@ -825,7 +825,7 @@ class TestCutWithFFmpegMetadata(unittest.TestCase):
         self.assertIn("-af", cmd)
         self.assertIn("loudnorm=I=-16:LRA=11:TP=-1.5", cmd)
         self.assertIn("artist=Artysta", cmd)
-        self.assertIn("title=Tytuł", cmd)
+        self.assertIn("title=Utwor", cmd)  # tytuł z segmentu nadpisuje metadane
         self.assertNotIn("-c:v", cmd)
 
 

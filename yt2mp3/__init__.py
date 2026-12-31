@@ -328,7 +328,10 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=N
         ]
         if normalize:
             cmd += ["-af", "loudnorm=I=-16:LRA=11:TP=-1.5"]
-        cmd += build_metadata_args(metadata or {})
+        # Każdy rozdział dostaje własny tytuł w tagach ID3
+        segment_metadata = dict(metadata or {})
+        segment_metadata["title"] = title
+        cmd += build_metadata_args(segment_metadata)
         if cover_path and cover_path.exists():
             cmd += ["-c:v", "copy", "-id3v2_version", "3"]
             cmd += ['-metadata:s:v', "title=\"Album cover\""]
@@ -795,7 +798,20 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         opts["postprocessor_hooks"] = [postprocessor_hook]
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
-        _apply_metadata_to_folder(movie_dir, metadata, ffmpeg_path)
+        # Rozdziały mają już własne tytuły w nazwach plików – osadź je też w tagach ID3
+        chapter_files = sorted(movie_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+        for idx, chap_file in enumerate(chapter_files, 1):
+            chap_title = chap_file.stem
+            # Usuń wiodący numer "01 - " z nazwy pliku, jeśli vorhanden
+            chap_title_clean = re.sub(r"^\d+\s*[-–]\s*", "", chap_title).strip()
+            chap_metadata = dict(metadata or {})
+            chap_metadata["title"] = chap_title_clean
+            chap_metadata["track"] = str(idx)
+            try:
+                embed_metadata_only(chap_file, chap_metadata, ffmpeg_path=ffmpeg_path)
+                print(f"[meta] Osadzono metadane w {chap_file.name}", flush=True)
+            except subprocess.CalledProcessError as e:
+                print(f"UWAGA: Nie udało się osadzić metadanych w {chap_file.name}: {e}", flush=True)
         print(f"Gotowe: rozdziały zapisano do {movie_dir}")
         return
 
@@ -903,7 +919,28 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
     opts["postprocessor_hooks"] = [postprocessor_hook]
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
-    _apply_metadata_to_folder(playlist_dir, metadata, ffmpeg_path)
+    # Osadź metadane per utwór: tytuł z wpisu playlisty, artysta wyciągnięty z "Artist - Title",
+    # album = nazwa playlisty, numer utworu z indeksu.
+    mp3_files = sorted(playlist_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+    for idx, mp3_file in enumerate(mp3_files):
+        entry = entries[idx] if idx < len(entries) else {}
+        entry_title = entry.get("title") or mp3_file.stem
+        # Wyciągnij artystę z tytułu "Artist - Title"
+        entry_artist = ""
+        if " - " in entry_title:
+            parts = entry_title.split(" - ", 1)
+            entry_artist = parts[0].strip()
+            entry_title = parts[1].strip()
+        track_metadata = dict(metadata or {})
+        track_metadata["title"] = entry_title
+        track_metadata["artist"] = entry_artist or track_metadata.get("artist", "")
+        track_metadata["album"] = playlist_title
+        track_metadata["track"] = str(idx + 1)
+        try:
+            embed_metadata_only(mp3_file, track_metadata, ffmpeg_path=ffmpeg_path)
+            print(f"[meta] Osadzono metadane w {mp3_file.name}", flush=True)
+        except subprocess.CalledProcessError as e:
+            print(f"UWAGA: Nie udało się osadzić metadanych w {mp3_file.name}: {e}", flush=True)
     print(f"Gotowe: playlista zapisana do {playlist_dir}")
 
 
