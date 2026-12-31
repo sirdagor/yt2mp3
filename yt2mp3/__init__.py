@@ -397,6 +397,8 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
         proxy=proxy,
         user_agent=user_agent,
     )
+    opts["progress_hooks"] = [progress_hook]
+    opts["postprocessor_hooks"] = [postprocessor_hook]
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([f"ytsearch1:{query}"])
@@ -789,6 +791,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             proxy=proxy,
             user_agent=user_agent,
         )
+        opts["progress_hooks"] = [progress_hook]
+        opts["postprocessor_hooks"] = [postprocessor_hook]
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         _apply_metadata_to_folder(movie_dir, metadata, ffmpeg_path)
@@ -830,6 +834,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             proxy=proxy,
             user_agent=user_agent,
         )
+        opts["progress_hooks"] = [progress_hook]
+        opts["postprocessor_hooks"] = [postprocessor_hook]
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         label = media_format.upper()
@@ -893,6 +899,8 @@ def handle_playlist(url, info, out_root, ffmpeg_path=None, media_format="mp3", e
         proxy=proxy,
         user_agent=user_agent,
     )
+    opts["progress_hooks"] = [progress_hook]
+    opts["postprocessor_hooks"] = [postprocessor_hook]
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
     _apply_metadata_to_folder(playlist_dir, metadata, ffmpeg_path)
