@@ -108,6 +108,20 @@ Wynik: `dist\yt2mp3_gui.exe`
 - **Osadź okładkę (ID3)** — pobiera miniaturkę z YouTube i zapisuje ją w tagach ID3 MP3 (włączone domyślnie)
 - **Normalizuj głośność (loudnorm)** — stosuje filtr ffmpeg `loudnorm=I=-16:LRA=11:TP=-1.5` dla jednolitego poziomu głośności
 - **Motyw ciemny / jasny** — przełącznik w prawym górnym rogu okna, zapisywany w `yt2mp3_config.json`
+- **🏷️ Retaguj plik** — dodaje/aktualizuje metadane (artysta, album, gatunek, rok, komentarz) w istniejącym pliku MP3/MP4 bez ponownego pobierania. Przydatne dla plików pobranych wcześniej, które nie miały tagów ID3.
+- **Język z flagą** — przycisk języka (🇺🇸 English / 🇪🇸 Español / 🇵🇱 Polski) w nagłówku obok przełącznika ciemny/jasny
+- **Ukryte uwagi techniczne** — ostrzeżenia yt-dlp o deno/EJS challenge solver nie zaśmiecają logu; dostępne przez przycisk **⚠️ Uwagi techniczne**
+- **Ciemne selectboxy** — pola wyboru formatu, proxy i user-agent są czytelne w trybie ciemnym
+
+## Retagowanie istniejących plików
+
+Jeśli pobrałeś pliki przed poprawkami metadanych i nie mają one tagów ID3 (np. `ffprobe` pokazuje tylko `TAG:encoder`), użyj przycisku **🏷️ Retaguj plik** w GUI lub `--retag` w CLI:
+
+```powershell
+python -m yt2mp3 --retag plik.mp3 --artist "Artysta" --album "Album"
+```
+
+Metadane są zapisywane przez systemowy folder tymczasowy, więc działają również na dyskach sieciowych i zewnętrznych (np. `Y:\`), gdzie poprzednio ffmpeg zgłaszał błąd zapisu.
 
 ## Jak działa podział i źródła
 
