@@ -1029,6 +1029,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             proxy=proxy,
             user_agent=user_agent,
             cookies_from_browser=cookies_from_browser,
+            cookiefile=cookiefile,
         )
         opts["progress_hooks"] = [progress_hook]
         opts["postprocessor_hooks"] = [postprocessor_hook]
@@ -1433,6 +1434,10 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                     ydl_info_opts["proxy"] = proxy
                 if user_agent:
                     ydl_info_opts["http_headers"] = {"User-Agent": user_agent}
+                if cookiefile:
+                    ydl_info_opts["cookiefile"] = cookiefile
+                if cookies_from_browser:
+                    ydl_info_opts["cookiesfrombrowser"] = cookies_from_browser
                 with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                     info_quick = ydl.extract_info(url, download=False)
             except Exception:
@@ -1466,14 +1471,15 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         ydl_info_opts = {
             "quiet": True,
             "no_warnings": False,
-            "logger": _YdlLogger(),
             "extract_flat": "in_playlist",
             "noplaylist": noplaylist,
         }
         if proxy:
             ydl_info_opts["proxy"] = proxy
-        if user_agent:
-            ydl_info_opts["http_headers"] = {"User-Agent": user_agent}
+        if cookiefile:
+            ydl_info_opts["cookiefile"] = cookiefile
+        if cookies_from_browser:
+            ydl_info_opts["cookiesfrombrowser"] = cookies_from_browser
         try:
             with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
