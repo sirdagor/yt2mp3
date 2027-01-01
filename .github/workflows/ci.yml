@@ -35,15 +35,11 @@ jobs:
           python -m yt_dlp --version || true
           python -c "import shutil; print('spotdl found:', shutil.which('spotdl') or 'not installed (optional)')" || true
 
-      - name: Compile check (Windows)
-        if: matrix.os == 'Windows_NT'
+      - name: Compile check
+        env:
+          PYTHONPATH: .
         run: |
-          $env:PYTHONPATH="."; python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/metadata.py yt2mp3/history.py yt2mp3/history_repository.py yt2mp3/ffmpeg_utils.py yt2mp3/spotify_utils.py yt2mp3/yt_dlp_utils.py yt2mp3/download_service.py yt2mp3/live_service.py yt2mp3/cover_service.py yt2mp3/security.py tests/unit_tests.py tests/test_privacy.py tests/test_security.py tests/e2e_tests.py
-
-      - name: Compile check (Linux/macOS)
-        if: matrix.os != 'Windows_NT'
-        run: |
-          PYTHONPATH=. python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/metadata.py yt2mp3/history.py yt2mp3/history_repository.py yt2mp3/ffmpeg_utils.py yt2mp3/spotify_utils.py yt2mp3/yt_dlp_utils.py yt2mp3/download_service.py yt2mp3/live_service.py yt2mp3/cover_service.py yt2mp3/security.py tests/unit_tests.py tests/test_privacy.py tests/test_security.py tests/e2e_tests.py
+          python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/metadata.py yt2mp3/history.py yt2mp3/history_repository.py yt2mp3/ffmpeg_utils.py yt2mp3/spotify_utils.py yt2mp3/yt_dlp_utils.py yt2mp3/download_service.py yt2mp3/live_service.py yt2mp3/cover_service.py yt2mp3/security.py tests/unit_tests.py tests/test_privacy.py tests/test_security.py tests/e2e_tests.py
 
       - name: Run unit tests (no network, no ffmpeg required)
         run: |
