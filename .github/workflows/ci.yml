@@ -55,21 +55,7 @@ jobs:
 
       - name: Block unexpected outbound network in unit tests
         run: |
-          python -c "
-            import socket
-            _orig_socket = socket.socket
-            def _blocked(*args, **kwargs):
-                raise OSError('network blocked in tests')
-            socket.socket = _blocked
-            import unittest
-            import tests.unit_tests
-            loader = unittest.TestLoader()
-            suite = loader.loadTestsFromModule(tests.unit_tests)
-            runner = unittest.TextTestRunner(verbosity=2)
-            result = runner.run(suite)
-            if not result.wasSuccessful():
-              raise SystemExit(1)
-          "
+          python -c "import socket; socket.socket=lambda *a,**k:(_ for _ in ()).throw(OSError('network blocked in tests')); import unittest, tests.unit_tests; loader=unittest.TestLoader(); suite=loader.loadTestsFromModule(tests.unit_tests); runner=unittest.TextTestRunner(); result=runner.run(suite); exit(0 if result.wasSuccessful() else 1)"
 
       - name: Install supply-chain security tools
         run: |
