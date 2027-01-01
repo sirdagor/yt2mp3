@@ -44,7 +44,13 @@ except ImportError:
 import json as _json
 import os as _os
 
-_ERROR_TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "translations.json")
+if getattr(sys, "frozen", False):
+    # PyInstaller bundles files into sys._MEIPASS at runtime
+    _BASE_DIR = sys._MEIPASS
+else:
+    _BASE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+
+_ERROR_TRANS_PATH = _os.path.join(_BASE_DIR, "translations.json")
 with open(_ERROR_TRANS_PATH, encoding="utf-8") as _f:
     _ERROR_TRANS_DATA = _json.load(_f)
 _ERROR_TRANSLATIONS = _ERROR_TRANS_DATA["translations"]

@@ -88,7 +88,11 @@ LIGHT_PALETTE = {
 import json as _json
 import os as _os
 
-_TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "translations.json")
+if getattr(sys, "frozen", False):
+    # PyInstaller bundles files into sys._MEIPASS at runtime
+    _TRANS_PATH = _os.path.join(sys._MEIPASS, "translations.json")
+else:
+    _TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "translations.json")
 with open(_TRANS_PATH, encoding="utf-8") as _f:
     _TRANS_DATA = _json.load(_f)
 TRANSLATIONS = _TRANS_DATA["translations"]
