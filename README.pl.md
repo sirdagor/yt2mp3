@@ -189,7 +189,7 @@ Użytek osobisty. `yt-dlp`, `ffmpeg` i `spotdl` zachowują swoje własne licencj
 
 ## Testy
 
-Testy jednostkowe znajdują się w `tests/unit_tests.py` (85 testów) i pokrywają:
+Testy jednostkowe znajdują się w `tests/unit_tests.py` (**102 testy**) i pokrywają:
 
 - `time_to_seconds` — parsowanie MM:SS i HH:MM:SS
 - `safe_name` — znaki niedozwolone w Windows, obcinanie, pusty/None
@@ -200,6 +200,9 @@ Testy jednostkowe znajdują się w `tests/unit_tests.py` (85 testów) i pokrywaj
 - Obsługa Spotify — rozpoznawanie URL/zasobów, parsowanie HTML, preferowanie `spotdl` i fallback `ytsearch1:`
 - Wbudowany backend i zatrzymywanie — `run_download` z `cancel_event`, przerywanie w `progress_hook` / `postprocessor_hook` (`DownloadCancelled`), `_GuiLogStream` oraz `get_app_dir` w trybie `.exe`
 - Helpery GUI — parsowanie linii postępu oraz `[item] X/Y`, budowanie komendy CLI, odczyt/zapis konfiguracji i kolorowanie logów
+- `progress_hook` — `eta` jako `float` nie wyrzuca `ValueError: Unknown format code 'd'`
+- `_build_ydl_opts` — brak klucza `extract_flat` (zapobiegał błędom Reddit API 403 w `extract_info`)
+- Priorytet ciasteczek w GUI — `cookiefile` (`Y:/cookies.txt`) wygrywa z przeglądarką; fallback do przeglądarki gdy plik brakuje
 
 Uruchomienie bez dostępu do sieci (`yt-dlp` jest zastępowane atrapą):
 

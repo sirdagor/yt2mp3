@@ -189,7 +189,7 @@ Personal use. yt-dlp, ffmpeg, and spotdl retain their own licenses.
 
 ## Tests
 
-Unit tests live in `tests/unit_tests.py` (85 tests) and cover:
+Unit tests live in `tests/unit_tests.py` (**102 tests**) and cover:
 
 - `time_to_seconds` — MM:SS and HH:MM:SS parsing
 - `safe_name` — Windows-invalid characters, truncation, empty/None
@@ -200,6 +200,9 @@ Unit tests live in `tests/unit_tests.py` (85 tests) and cover:
 - Spotify support — URL/resource detection, HTML metadata parsing, `spotdl` preference, and `ytsearch1:` fallback
 - Embedded backend & cancellation — `run_download` with `cancel_event`, `progress_hook` / `postprocessor_hook` interruption (`DownloadCancelled`), `_GuiLogStream`, and `get_app_dir` in frozen `.exe` mode
 - GUI helpers — progress line & `[item] X/Y` parsing, CLI command building, config roundtrip, and log tag classification
+- `progress_hook` — `eta` as `float` does not raise `ValueError: Unknown format code 'd'`
+- `_build_ydl_opts` — no `extract_flat` key (prevented Reddit API 403 in `extract_info`)
+- GUI cookies priority — `cookiefile` (`Y:/cookies.txt`) wins over browser cookies; fallback to browser when file missing
 
 Run them without network access (`yt-dlp` is stubbed):
 

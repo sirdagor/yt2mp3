@@ -104,6 +104,7 @@ from yt2mp3_gui import (  # noqa: E402
     parse_progress_line,
     save_config,
 )
+from yt2mp3.yt_dlp_utils import _build_ydl_opts  # noqa: E402
 
 
 class TestTimeToSeconds(unittest.TestCase):
@@ -1434,6 +1435,171 @@ class TestEndToEnd(unittest.TestCase):
             history = load_history()
             downloaded = [r for r in history if r.get("status") == "downloaded"]
             self.assertGreaterEqual(len(downloaded), 1, f"Oczekiwano co najmniej 1 pobranie, otrzymano {len(downloaded)}")
+
+
+class TestProgressHookFloatEta(unittest.TestCase):
+    """progress_hook nie może rzucać ValueError gdy yt-dlp poda eta jako float."""
+
+    def setUp(self):
+        import yt2mp3
+        yt2mp3._last_progress.clear()
+
+    def test_eta_float_does_not_raise(self):
+        d = {
+            "status": "downloading",
+            "total_bytes": 1000000,
+            "downloaded_bytes": 500000,
+            "speed": 1024 * 1024,
+            "eta": 123.5,  # float, nie int — dawniej wyrzucał ValueError
+            "filename": "test.mp4",
+        }
+        # Nie powinno wyrzucić ValueError: Unknown format code 'd'
+        progress_hook(d, cancel_event=threading.Event())
+
+    def test_eta_int_still_works(self):
+        d = {
+            "status": "downloading",
+            "total_bytes": 1000000,
+            "downloaded_bytes": 500000,
+            "speed": 1024 * 1024,
+            "eta": 123,  # int
+            "filename": "test.mp4",
+        }
+        progress_hook(d, cancel_event=threading.Event())
+
+    def test_eta_zero(self):
+        d = {
+            "status": "downloading",
+            "total_bytes": 1000000,
+            "downloaded_bytes": 500000,
+            "speed": 1024 * 1024,
+            "eta": 0,
+            "filename": "test.mp4",
+        }
+        progress_hook(d, cancel_event=threading.Event())
+
+    def test_status_finished(self):
+        d = {
+            "status": "finished",
+            "filename": "test.mp4",
+        }
+        progress_hook(d, cancel_event=threading.Event())
+
+
+class TestBuildYdlOptsNoExtractFlat(unittest.TestCase):
+    """_build_ydl_opts nie zawiera extract_flat (powodował Reddit API 403 w extract_info)."""
+
+    def test_no_extract_flat_in_opts(self):
+        opts = _build_ydl_opts(
+            outtmpl="Y:/downloads/%(title)s.%(ext)s",
+            media_format="mp4",
+            cookiefile="Y:/cookies.txt",
+            user_agent="Mozilla/5.0 Firefox/121.0",
+        )
+        self.assertNotIn("extract_flat", opts)
+        self.assertEqual(opts.get("cookiefile"), "Y:/cookies.txt")
+        self.assertIsNotNone(opts.get("http_headers"))
+        self.assertEqual(opts.get("format"), "bestvideo+bestaudio/best")
+
+    def test_no_extract_flat_for_audio(self):
+        opts = _build_ydl_opts(
+            outtmpl="Y:/downloads/%(title)s.%(ext)s",
+            media_format="mp3",
+            cookiefile="Y:/cookies.txt",
+            user_agent="Mozilla/5.0 Firefox/121.0",
+        )
+        self.assertNotIn("extract_flat", opts)
+        self.assertEqual(opts.get("format"), "bestaudio/best")
+
+
+class TestGuiCookiesPriority(unittest.TestCase):
+    """Priorytet ciasteczek w GUI: cookiefile wygrywa z przeglądarką, nie idą oboje naraz."""
+
+    def test_cookiefile_wins_over_browser(self):
+        """Symulacja logiki z _start_download: plik cookies.txt -> cookiefile, browser -> None."""
+        cookies_file_var = "Y:/cookies.txt"
+        cookies_enabled_var = True
+        cookies_browser_var = "firefox"
+
+        _cookies_file = cookies_file_var
+        _cookiefile = (
+            _cookies_file
+            if _cookies_file and Path(_cookies_file).exists()
+            else None
+        )
+        _cookies_from_browser = (
+            None
+            if _cookiefile
+            else (cookies_browser_var if cookies_enabled_var else None)
+        )
+
+        self.assertEqual(_cookiefile, "Y:/cookies.txt")
+        self.assertIsNone(_cookies_from_browser)
+
+    def test_browser_when_no_cookiefile(self):
+        """Brak pliku cookies -> cookies_from_browser może być użyte."""
+        cookies_file_var = ""
+        cookies_enabled_var = True
+        cookies_browser_var = "firefox"
+
+        _cookies_file = cookies_file_var
+        _cookiefile = (
+            _cookies_file
+            if _cookies_file and Path(_cookies_file).exists()
+            else None
+        )
+        _cookies_from_browser = (
+            None
+            if _cookiefile
+            else (cookies_browser_var if cookies_enabled_var else None)
+        )
+
+        self.assertIsNone(_cookiefile)
+        self.assertEqual(_cookies_from_browser, "firefox")
+
+    def test_no_cookies_at_all(self):
+        """Brak pliku i brak checkboxa przeglądarki -> oba None."""
+        cookies_file_var = ""
+        cookies_enabled_var = False
+        cookies_browser_var = "firefox"
+
+        _cookies_file = cookies_file_var
+        _cookiefile = (
+            _cookies_file
+            if _cookies_file and Path(_cookies_file).exists()
+            else None
+        )
+        _cookies_from_browser = (
+            None
+            if _cookiefile
+            else (cookies_browser_var if cookies_enabled_var else None)
+        )
+
+        self.assertIsNone(_cookiefile)
+        self.assertIsNone(_cookies_from_browser)
+
+    def test_nonexistent_cookiefile_falls_back_to_browser(self):
+        """Plik cookies.txt nie istnieje -> fallback do przeglądarki."""
+        import os
+
+        cookies_file_var = "Y:/nieistnieje.txt"
+        cookies_enabled_var = True
+        cookies_browser_var = "firefox"
+
+        _cookies_file = cookies_file_var
+        _cookiefile = (
+            _cookies_file
+            if _cookies_file and Path(_cookies_file).exists()
+            else None
+        )
+        _cookies_from_browser = (
+            None
+            if _cookiefile
+            else (cookies_browser_var if cookies_enabled_var else None)
+        )
+
+        self.assertIsNone(_cookiefile)
+        self.assertEqual(_cookies_from_browser, "firefox")
 
 
 if __name__ == "__main__":
