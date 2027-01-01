@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import threading
+import traceback
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -1382,6 +1383,7 @@ class Yt2Mp3Gui:
             rc = e.code if isinstance(e.code, int) else 1
         except Exception as e:  # noqa: BLE001
             self.root.after(0, self._log, f"WYJĄTEK: {e}")
+            self.root.after(0, self._log, traceback.format_exc())
             rc = 1
         finally:
             stream.flush()

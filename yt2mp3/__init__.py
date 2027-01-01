@@ -238,7 +238,7 @@ def progress_hook(d, cancel_event=None):
                 return
             _last_progress[key] = (pct, now)
 
-        eta_str = f"{eta:02d}:{(eta % 60):02d}" if eta else "--:--"
+        eta_str = f"{int(eta):02d}:{int(eta % 60):02d}" if eta else "--:--"
         total_mb = total / 1024 / 1024 if total else 0
         print(
             f"[download] {pct:5.1f}% of {total_mb:.2f}MiB at {speed_mb:.2f}MiB/s ETA {eta_str}  {filename}",
