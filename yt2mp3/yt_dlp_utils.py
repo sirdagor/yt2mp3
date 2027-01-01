@@ -53,7 +53,7 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
     if user_agent:
         opts["http_headers"] = {"User-Agent": user_agent}
     if cookies_from_browser:
-        opts["cookiesfrombrowser"] = cookies_from_browser
+        opts["cookiesfrombrowser"] = (cookies_from_browser,)
     if cookiefile:
         opts["cookiefile"] = cookiefile
     if _is_video_format(media_format):

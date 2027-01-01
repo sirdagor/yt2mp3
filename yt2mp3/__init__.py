@@ -628,7 +628,7 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thu
     if user_agent:
         opts["http_headers"] = {"User-Agent": user_agent}
     if cookies_from_browser:
-        opts["cookiesfrombrowser"] = cookies_from_browser
+        opts["cookiesfrombrowser"] = (cookies_from_browser,)
     if cookiefile:
         opts["cookiefile"] = cookiefile
     if embed_thumbnail:
@@ -1437,7 +1437,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                 if cookiefile:
                     ydl_info_opts["cookiefile"] = cookiefile
                 if cookies_from_browser:
-                    ydl_info_opts["cookiesfrombrowser"] = cookies_from_browser
+                    ydl_info_opts["cookiesfrombrowser"] = (cookies_from_browser,)
                 with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                     info_quick = ydl.extract_info(url, download=False)
             except Exception:
@@ -1479,7 +1479,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         if cookiefile:
             ydl_info_opts["cookiefile"] = cookiefile
         if cookies_from_browser:
-            ydl_info_opts["cookiesfrombrowser"] = cookies_from_browser
+            ydl_info_opts["cookiesfrombrowser"] = (cookies_from_browser,)
         try:
             with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
