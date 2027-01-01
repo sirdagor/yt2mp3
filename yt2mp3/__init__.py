@@ -63,33 +63,8 @@ def die(msg, code=1):
     sys.exit(code)
 
 
-# Error translations loaded from external JSON file (not hardcoded in code)
-import json as _json
-import os as _os
-
-if getattr(sys, "frozen", False):
-    # PyInstaller: szukaj translations.json w kilku lokalizacjach (odporne na brak danych w bundle)
-    _EXE_DIR = _os.path.dirname(sys.executable)
-    _ARGV0_DIR = _os.path.dirname(_os.path.abspath(sys.argv[0] if sys.argv else ""))
-    _CWD = _os.getcwd()
-    _CANDIDATES = [
-        _os.path.join(_EXE_DIR, "translations.json"),
-        _os.path.join(_ARGV0_DIR, "translations.json"),
-        _os.path.join(sys._MEIPASS, "translations.json"),
-        _os.path.join(_CWD, "translations.json"),
-    ]
-    _ERROR_TRANS_PATH = next((p for p in _CANDIDATES if _os.path.exists(p)), None)
-    if _ERROR_TRANS_PATH is None:
-        raise FileNotFoundError(
-            "Nie znaleziono pliku translations.json obok aplikacji. "
-            "Skopiuj translations.json do folderu z .exe lub uruchom z poziomu kodu źródłowego."
-        )
-else:
-    _ERROR_TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "translations.json")
-with open(_ERROR_TRANS_PATH, encoding="utf-8") as _f:
-    _ERROR_TRANS_DATA = _json.load(_f)
-_ERROR_TRANSLATIONS = _ERROR_TRANS_DATA["translations"]
-
+# Error translations embedded in yt2mp3.translations (no external file needed)
+from yt2mp3.translations import TRANSLATIONS as _ERROR_TRANSLATIONS
 
 def _t_error(key, lang="pl", **kwargs):
     """Tłumaczenie komunikatu błędu z translations.json (fallback na klucz)."""
@@ -97,7 +72,7 @@ def _t_error(key, lang="pl", **kwargs):
     if kwargs:
         try:
             return text.format(**kwargs)
-        except (KeyError, IndexError):
+        except KeyError:
             return text
     return text
 

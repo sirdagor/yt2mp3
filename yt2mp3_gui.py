@@ -87,33 +87,8 @@ LIGHT_PALETTE = {
 }
 
 # ── GUI translations (en / es / pl) ──
-# Translations loaded from external JSON file (easier translation without code edits)
-import json as _json
-import os as _os
-
-if getattr(sys, "frozen", False):
-    # PyInstaller: szukaj translations.json w kilku lokalizacjach (odporne na brak danych w bundle)
-    _EXE_DIR = _os.path.dirname(sys.executable)
-    _ARGV0_DIR = _os.path.dirname(_os.path.abspath(sys.argv[0] if sys.argv else ""))
-    _CWD = _os.getcwd()
-    _CANDIDATES = [
-        _os.path.join(_EXE_DIR, "translations.json"),
-        _os.path.join(_ARGV0_DIR, "translations.json"),
-        _os.path.join(sys._MEIPASS, "translations.json"),
-        _os.path.join(_CWD, "translations.json"),
-    ]
-    _TRANS_PATH = next((p for p in _CANDIDATES if _os.path.exists(p)), None)
-    if _TRANS_PATH is None:
-        raise FileNotFoundError(
-            "Nie znaleziono pliku translations.json obok aplikacji. "
-            "Skopiuj translations.json do folderu z .exe lub uruchom z poziomu kodu źródłowego."
-        )
-else:
-    _TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "translations.json")
-with open(_TRANS_PATH, encoding="utf-8") as _f:
-    _TRANS_DATA = _json.load(_f)
-TRANSLATIONS = _TRANS_DATA["translations"]
-SUPPORTED_LANGS = _TRANS_DATA["supported_langs"]
+# Translations embedded in yt2mp3.translations (no external file needed)
+from yt2mp3.translations import TRANSLATIONS, SUPPORTED_LANGS
 
 
 def t(key, lang="en", **kwargs):
