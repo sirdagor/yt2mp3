@@ -66,6 +66,7 @@ from yt2mp3.yt_dlp_utils import (
     _is_video_format,
     _YdlLogger,
 )
+from yt2mp3.security import sanitize_url, redact_error_message
 
 # Import z powrotem z __init__.py (cykliczny import OK — odwołania tylko w ciałach funkcji)
 from yt2mp3 import (
@@ -768,7 +769,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
             retag_file(url, metadata, ffmpeg_path=ffmpeg_path)
             print(f"Gotowe: zretagowano plik {url}")
             append_history({
-                "url": url,
+                "url": sanitize_url(url),
                 "title": metadata.get("title", ""),
                 "artist": metadata.get("artist", ""),
                 "format": media_format,
@@ -802,7 +803,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
             if info_quick and is_duplicate(out_root, info_quick.get("title", ""), info_quick.get("artist", "")):
                 print(f"Pominięto duplikat: {info_quick.get('title', url)}", flush=True)
                 append_history({
-                    "url": url,
+                    "url": sanitize_url(url),
                     "title": info_quick.get("title", ""),
                     "artist": info_quick.get("artist", ""),
                     "format": media_format,
@@ -852,10 +853,10 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
         except DownloadCancelled:
             raise
         except yt_dlp.utils.DownloadError as e:
-            err_msg = _format_download_error(url, e)
+            err_msg = redact_error_message(_format_download_error(sanitize_url(url), e))
             if _is_auth_required(err_msg):
                 die(_t_error("error_auth_required", "pl"))
-            die(f"Nie można pobrać informacji ze źródła: {err_msg}")
+            die(f"Nie można pobrać informacji ze źródła: {redact_error_message(err_msg)}")
         except Exception as e:  # noqa: BLE001
             die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
 
@@ -879,7 +880,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
                 info, out_root, ffmpeg_path, media_format=media_format, source_url=url
             ):
                 append_history({
-                    "url": url,
+                    "url": sanitize_url(url),
                     "title": info.get("title", ""),
                     "artist": info.get("artist", ""),
                     "format": media_format,
@@ -892,7 +893,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
             else:
                 handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, job_context=ctx, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             append_history({
-                "url": url,
+                "url": sanitize_url(url),
                 "title": info.get("title", ""),
                 "artist": info.get("artist", ""),
                 "format": media_format,
@@ -901,7 +902,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
             })
         except yt_dlp.utils.DownloadError as e:
             append_history({
-                "url": url,
+                "url": sanitize_url(url),
                 "title": info.get("title", ""),
                 "artist": info.get("artist", ""),
                 "format": media_format,
@@ -909,7 +910,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
                 "error": str(e),
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             })
-            err_msg = _format_download_error(url, e)
+            err_msg = redact_error_message(_format_download_error(sanitize_url(url), e))
             if _is_auth_required(err_msg):
                 die(_t_error("error_auth_required", "pl"))
             die(f"Błąd pobierania: {err_msg}")

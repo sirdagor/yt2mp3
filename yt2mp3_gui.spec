@@ -1,11 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+import sys
+
+# Resolve project dir relative to this .spec file (no hardcoded C:\AI\mp3)
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 a = Analysis(
-    ['yt2mp3_gui.py'],
-    pathex=['C:/AI/mp3'],
+    [os.path.join(PROJECT_DIR, "yt2mp3_gui.py")],
+    pathex=[PROJECT_DIR],
     binaries=[],
-    datas=[('translations.json', '.')],
+    datas=[(os.path.join(PROJECT_DIR, "translations.json"), ".")],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -19,26 +24,20 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
-    name='yt2mp3_gui',
+    name="yt2mp3_gui",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
+    upx_exclude=[],
+    runtime_tmpdir=None,
     console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-)
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='yt2mp3_gui',
 )

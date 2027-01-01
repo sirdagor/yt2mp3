@@ -4,6 +4,7 @@ Cover / metadata embedding service.
 Extracted from yt2mp3/__init__.py during PR 3 (decomposition).
 """
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -15,6 +16,27 @@ from yt2mp3.ffmpeg_utils import _no_window_kwargs
 from yt2mp3 import die, _check_cancelled
 
 
+def _secure_temp_path(suffix: str, prefix: str = "yt2mp3_") -> Path:
+    """Create a unique, unpredictable temp file path in the system temp dir.
+
+    Uses mkstemp (O_EXCL) to avoid symlink / predictable-name attacks.
+    Caller owns the fd and must close/unlink it.
+    """
+    fd, tmp_name = tempfile.mkstemp(suffix=suffix, prefix=prefix, dir=tempfile.gettempdir())
+    os.close(fd)
+    return Path(tmp_name)
+
+
+def _atomic_replace(src: Path, dst: Path) -> None:
+    """Atomically replace *dst* with *src* after verifying *dst* is not a symlink.
+
+    Raises FileExistsError if *dst* is a symlink (refuse to follow it).
+    """
+    if dst.is_symlink():
+        raise FileExistsError(f"Odmowa nadpisania symlinku: {dst}")
+    os.replace(str(src), str(dst))
+
+
 def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False, metadata=None):
     """Adds cover as ID3 attachment and optionally normalizes loudness via ffmpeg.
 
@@ -22,8 +44,7 @@ def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False,
     """
     audio_path = Path(audio_path)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
-    tmp_dir = Path(tempfile.gettempdir())
-    tmp_path = tmp_dir / f"{audio_path.stem}_cover.mp3"
+    tmp_path = _secure_temp_path(suffix=".mp3", prefix="yt2mp3_cover_")
     cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     cmd += ["-i", str(audio_path)]
     if cover_path and cover_path.exists():
@@ -52,15 +73,15 @@ def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False,
         )
     if tmp_path.exists():
         try:
-            shutil_move = __import__("shutil").move
-            shutil_move(str(tmp_path), str(audio_path))
-        except OSError as e:
+            _atomic_replace(tmp_path, audio_path)
+        except FileExistsError as e:
             try:
-                tmp_path.replace(audio_path)
+                tmp_path.unlink(missing_ok=True)
             except OSError:
-                raise subprocess.CalledProcessError(
-                    1, cmd, stderr=f"Nie można zastąpić pliku {audio_path}: {e}"
-                )
+                pass
+            raise subprocess.CalledProcessError(
+                1, cmd, stderr=str(e)
+            )
     if tmp_path.exists():
         try:
             tmp_path.unlink()
@@ -78,8 +99,7 @@ def embed_metadata_only(path, metadata, ffmpeg_path=None):
 
     path = Path(path)
     ffmpeg_bin = ffmpeg_path or "ffmpeg"
-    tmp_dir = Path(tempfile.gettempdir())
-    tmp_path = tmp_dir / f"{path.stem}_meta{path.suffix}"
+    tmp_path = _secure_temp_path(suffix=path.suffix, prefix="yt2mp3_meta_")
     cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     cmd += ["-i", str(path)]
     cmd += ["-c", "copy"]
@@ -97,14 +117,15 @@ def embed_metadata_only(path, metadata, ffmpeg_path=None):
         )
     if tmp_path.exists():
         try:
-            shutil.move(str(tmp_path), str(path))
-        except OSError as e:
+            _atomic_replace(tmp_path, path)
+        except FileExistsError as e:
             try:
-                tmp_path.replace(path)
+                tmp_path.unlink(missing_ok=True)
             except OSError:
-                raise subprocess.CalledProcessError(
-                    1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
-                )
+                pass
+            raise subprocess.CalledProcessError(
+                1, cmd, stderr=str(e)
+            )
     if tmp_path.exists():
         try:
             tmp_path.unlink()
@@ -131,7 +152,7 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
 
     # 2) Optional loudness normalization (requires audio re-encoding)
     if normalize:
-        tmp_path = tmp_dir / f"{path.stem}_norm{path.suffix}"
+        tmp_path = _secure_temp_path(suffix=path.suffix, prefix="yt2mp3_norm_")
         cmd = [
             ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(path),
@@ -152,15 +173,15 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
             )
         if tmp_path.exists():
             try:
-                shutil_move = __import__("shutil").move
-                shutil_move(str(tmp_path), str(path))
-            except OSError as e:
+                _atomic_replace(tmp_path, path)
+            except FileExistsError as e:
                 try:
-                    tmp_path.replace(path)
+                    tmp_path.unlink(missing_ok=True)
                 except OSError:
-                    raise subprocess.CalledProcessError(
-                        1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
-                    )
+                    pass
+                raise subprocess.CalledProcessError(
+                    1, cmd, stderr=str(e)
+                )
         if tmp_path.exists():
             try:
                 tmp_path.unlink()
@@ -169,7 +190,7 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
 
     # 3) Optional cover (requires video stream re-encoding)
     if cover_path and Path(cover_path).exists():
-        tmp_path = tmp_dir / f"{path.stem}_cover{path.suffix}"
+        tmp_path = _secure_temp_path(suffix=path.suffix, prefix="yt2mp3_retag_cover_")
         cmd = [
             ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(path),
@@ -194,15 +215,15 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
             )
         if tmp_path.exists():
             try:
-                shutil_move = __import__("shutil").move
-                shutil_move(str(tmp_path), str(path))
-            except OSError as e:
+                _atomic_replace(tmp_path, path)
+            except FileExistsError as e:
                 try:
-                    tmp_path.replace(path)
+                    tmp_path.unlink(missing_ok=True)
                 except OSError:
-                    raise subprocess.CalledProcessError(
-                        1, cmd, stderr=f"Nie można zastąpić pliku {path}: {e}"
-                    )
+                    pass
+                raise subprocess.CalledProcessError(
+                    1, cmd, stderr=str(e)
+                )
         if tmp_path.exists():
             try:
                 tmp_path.unlink()

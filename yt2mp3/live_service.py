@@ -11,6 +11,9 @@ import urllib.error
 import urllib.request
 from collections import deque
 from pathlib import Path
+import http.client
+
+from yt2mp3.security import validate_download_url, _NoRedirectHandler
 
 import yt_dlp
 
@@ -28,8 +31,56 @@ from yt2mp3 import (
 )
 
 
+# MAX manifest size: 5 MB; max segment size: 50 MB
+_MAX_MANIFEST_BYTES = 5 * 1024 * 1024
+_MAX_SEGMENT_BYTES = 50 * 1024 * 1024
+
+
+def _fetch_with_validation(url, timeout=10, max_bytes=None):
+    """Fetch *url* with scheme/host/IP validation, no redirects, and size cap.
+
+    Returns the response body bytes, or None on any validation / network error.
+    SEC-02: validates scheme, host, private IP; blocks redirects; caps size.
+    """
+    try:
+        validate_download_url(url, allow_http=False, block_private_ip=True)
+    except ValueError:
+        return None
+
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        with opener.open(req, timeout=timeout) as resp:
+            if max_bytes is not None:
+                chunks = []
+                total = 0
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        return None
+                    chunks.append(chunk)
+                return b"".join(chunks)
+            return resp.read()
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
+        return None
+
+
 def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp3"):
-    """Records a Twitch LIVE stream, skipping twitch-stitched-ad ad segments."""
+    """Records a Twitch LIVE stream, skipping twitch-stitched-ad ad segments.
+
+    SEC-02 hardening:
+    - Validates manifest URL scheme/host/IP before any network request
+    - Validates every segment URL after urljoin() against the same guard
+    - Size limits on manifest and each segment
+    - No automatic redirect following
+    """
+    # Validate the manifest (stream) URL up front.
+    if _fetch_with_validation(stream_url, timeout=10) is None:
+        raise RuntimeError(f"Nieprawidłowy lub zablokowany URL manifestu: {stream_url}")
+
     cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", "pipe:0"]
     if _is_video_format(media_format):
         cmd += ["-c", "copy", "-movflags", "+faststart", str(out_path)]
@@ -71,15 +122,17 @@ def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp
 
             init_url, segments = parse_m3u8_segments(playlist_text, stream_url)
             if init_url and not init_sent:
+                # SEC-02: validate init URL too
+                init_data = _fetch_with_validation(init_url, timeout=10, max_bytes=_MAX_MANIFEST_BYTES)
+                if init_data is None:
+                    continue
                 try:
-                    with urllib.request.urlopen(urllib.request.Request(init_url, headers=headers), timeout=10) as r:
-                        data = r.read()
-                    if proc.stdin and data:
-                        proc.stdin.write(data)
+                    if proc.stdin and init_data:
+                        proc.stdin.write(init_data)
                         proc.stdin.flush()
-                        total_bytes += len(data)
+                        total_bytes += len(init_data)
                     init_sent = True
-                except (urllib.error.URLError, OSError):
+                except (BrokenPipeError, OSError):
                     pass
 
             for seg_url, is_ad in segments:
@@ -100,13 +153,15 @@ def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp
                     print("Wznowiono nagrywanie po reklamie.", flush=True)
                     ad_notified = False
 
+                # SEC-02: validate each segment URL before fetching
+                seg_data = _fetch_with_validation(seg_url, timeout=10, max_bytes=_MAX_SEGMENT_BYTES)
+                if seg_data is None:
+                    continue
                 try:
-                    with urllib.request.urlopen(urllib.request.Request(seg_url, headers=headers), timeout=10) as r:
-                        data = r.read()
-                    if proc.stdin and data:
-                        proc.stdin.write(data)
+                    if proc.stdin and seg_data:
+                        proc.stdin.write(seg_data)
                         proc.stdin.flush()
-                        total_bytes += len(data)
+                        total_bytes += len(seg_data)
                 except (urllib.error.URLError, OSError, BrokenPipeError):
                     continue
 
@@ -142,7 +197,7 @@ def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp
     if cancelled:
         raise DownloadCancelled("Zatrzymano nagrywanie transmisji na żywo.")
 
-
+    return None
 def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", source_url=""):
     """Records a LIVE stream directly via ffmpeg; Stop sends 'q' to cleanly close the file."""
     stream_url = info.get("url")

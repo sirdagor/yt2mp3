@@ -6,6 +6,8 @@ imports from other yt2mp3 modules.
 
 import yt_dlp
 
+from yt2mp3.security import redact_cookiefile
+
 
 # Audio formats supported by FFmpegExtractAudio.
 AUDIO_FORMATS = {"mp3", "aac", "opus", "flac", "wav", "m4a"}
@@ -84,6 +86,8 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         }
     if _ydl_opts_masked.get("cookiesfrombrowser"):
         _ydl_opts_masked["cookiesfrombrowser"] = ("***" if isinstance(_ydl_opts_masked["cookiesfrombrowser"], tuple) else _ydl_opts_masked["cookiesfrombrowser"])
+    if _ydl_opts_masked.get("cookiefile"):
+        _ydl_opts_masked["cookiefile"] = redact_cookiefile(_ydl_opts_masked["cookiefile"])
     print(
         f"[ydl_opts] {_ydl_opts_masked}",
         flush=True,

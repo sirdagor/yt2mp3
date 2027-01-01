@@ -2,8 +2,9 @@
 # Skrót budowania .exe przez PyInstaller (uruchamiać z git-bash/MSYS).
 set -euo pipefail
 
-PY="${PY:-C:/Users/sirda/.hermes/tools/python-3.14.9+20261021-win32-x64/python.exe}"
-PROJECT_DIR="C:/AI/mp3"
+PY="${PY:-python3}"
+PROJECT_DIR="${PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 
 cd "$PROJECT_DIR"
-"$PY" -m PyInstaller --noconfirm --clean --onefile --windowed --paths "$PROJECT_DIR" yt2mp3_gui.py
+
+"$PY" -m PyInstaller --noconfirm --clean --onedir --console --paths "$PROJECT_DIR" --add-data "translations_json;." yt2mp3_gui.py
