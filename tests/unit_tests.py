@@ -1172,6 +1172,85 @@ class TestPlaylistParallel(unittest.TestCase):
 
         self.assertLess(elapsed, 10, f"handle_playlist zawisł na {elapsed:.1f}s")
 
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_single_video_passes_cookiefile(self, mock_yt_dlp):
+        """Pojedynczy wideo przekazuje cookiefile do _build_ydl_opts (Reddit fix)."""
+        from yt2mp3 import handle_single_video
+
+        info = {
+            "_type": "video",
+            "title": "Tytuł wideo",
+            "id": "vid1",
+            "chapters": [],
+            "description": "",
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            handle_single_video(
+                "https://www.reddit.com/r/WarDogs/s/GHJUuzHbLo",
+                info,
+                out_root,
+                media_format="mp4",
+                cookiefile="Y:/cookies.txt",
+            )
+
+        opts = mock_yt_dlp.YoutubeDL.call_args[0][0]
+        self.assertEqual(opts.get("cookiefile"), "Y:/cookies.txt")
+
+    @patch("yt2mp3.yt_dlp")
+    def test_handle_playlist_parallel_passes_cookiefile(self, mock_yt_dlp):
+        """Równoległa playlista przekazuje cookiefile do każdego wpisu."""
+        from yt2mp3 import handle_playlist
+        from pathlib import Path
+
+        info = {
+            "_type": "playlist",
+            "title": "Test Playlista",
+            "playlist_count": 2,
+            "entries": [
+                {"url": "https://youtube.com/watch?v=1", "title": "Utwor 1"},
+                {"url": "https://youtube.com/watch?v=2", "title": "Utwor 2"},
+            ],
+        }
+        mock_ydl_instance = MagicMock()
+        mock_yt_dlp.YoutubeDL.return_value.__enter__.return_value = mock_ydl_instance
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_root = Path(tmpdir)
+            playlist_dir = out_root / "Test Playlista"
+            playlist_dir.mkdir(parents=True, exist_ok=True)
+            for i in range(1, 3):
+                (playlist_dir / f"{i:02d} - Utwor {i}.mp3").write_bytes(b"audio")
+
+            handle_playlist(
+                "https://youtube.com/playlist?list=PL123",
+                info,
+                out_root,
+                media_format="mp3",
+                max_workers=2,
+                cookiefile="Y:/cookies.txt",
+            )
+
+        # Każde wywołanie YoutubeDL dla osobnego wpisu ma cookiefile
+        for call in mock_yt_dlp.YoutubeDL.call_args_list:
+            opts = call[0][0]
+            self.assertEqual(opts.get("cookiefile"), "Y:/cookies.txt")
+
+    def test_run_backend_accepts_cookies_kwargs(self):
+        """_run_backend w GUI przyjmuje cookies_from_browser i cookiefile (bez TypeError w wątku)."""
+        import inspect
+
+        from yt2mp3_gui import Yt2Mp3Gui
+
+        sig = inspect.signature(Yt2Mp3Gui._run_backend)
+        self.assertIn("cookies_from_browser", sig.parameters)
+        self.assertIn("cookiefile", sig.parameters)
+        self.assertEqual(sig.parameters["cookies_from_browser"].default, None)
+        self.assertEqual(sig.parameters["cookiefile"].default, None)
+
 
 if __name__ == "__main__":
     unittest.main()
