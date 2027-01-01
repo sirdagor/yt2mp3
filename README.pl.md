@@ -210,6 +210,24 @@ Uruchomienie bez dostępu do sieci (`yt-dlp` jest zastępowane atrapą):
 python -m unittest tests.unit_tests -v
 ```
 
+## Budowanie samodzielnego `.exe`
+
+Stworzenie pojedynczego pliku wykonywalnego bez okna konsoli przez PyInstaller:
+
+```powershell
+# Git Bash / MSYS:
+./build_exe.sh
+
+# PowerShell / cmd:
+build_exe.bat
+
+# Ręcznie (dowolna powłoka):
+$PY = "C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
+& $PY -m PyInstaller --noconfirm --clean --onefile --windowed --paths C:\AI\mp3 yt2mp3_gui.py
+```
+
+Powstały `.exe` znajduje się w `C:/AI/mp3/dist/yt2mp3_gui.exe` i pamięta `output_folder` oraz `playlist_mode` w `yt2mp3_config.json` obok siebie.
+
 ## Wyjście postępu
 
 Podczas pobierania `yt-dlp` wypisuje postęp na standardowe wyjście (przechwytywany i parsowany przez pasek postępu GUI):

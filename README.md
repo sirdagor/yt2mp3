@@ -210,6 +210,24 @@ Run them without network access (`yt-dlp` is stubbed):
 python -m unittest tests.unit_tests -v
 ```
 
+## Building a standalone `.exe`
+
+Create a single-file, windowed executable with PyInstaller:
+
+```powershell
+# Git Bash / MSYS:
+./build_exe.sh
+
+# PowerShell / cmd:
+build_exe.bat
+
+# Manually (any shell):
+$PY = "C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
+& $PY -m PyInstaller --noconfirm --clean --onefile --windowed --paths C:\AI\mp3 yt2mp3_gui.py
+```
+
+The resulting `.exe` lands in `C:/AI/mp3/dist/yt2mp3_gui.exe` and remembers `output_folder` and `playlist_mode` in `yt2mp3_config.json` next to it.
+
 ## Progress output
 
 During download `yt-dlp` prints progress to stdout (captured and parsed by the GUI progress bar):
