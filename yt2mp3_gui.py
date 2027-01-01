@@ -1341,7 +1341,12 @@ class Yt2Mp3Gui:
                     skip_existing=skip_existing,
                     retag=retag,
                     max_workers=self.workers_var.get(),
-                    cookies_from_browser=self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
+                    # cookiefile ma pierwszeństwo przed cookiesfrombrowser (yt-dlp
+                    # próbuje najpierw cookiesfrombrowser i przy błędzie DPAPI nie
+                    # przechodzi do cookiefile, co powoduje 403 zamiast pobrania)
+                    cookies_from_browser=None if self.cookies_file_var.get() else (
+                        self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None
+                    ),
                     cookiefile=self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
                 )
         except yt2mp3.DownloadCancelled:
@@ -1425,7 +1430,12 @@ class Yt2Mp3Gui:
                 "skip_existing": False,
                 "retag": True,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
-                "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
+                # cookiefile ma pierwszeństwo przed cookiesfrombrowser (yt-dlp
+                # próbuje najpierw cookiesfrombrowser i przy błędzie DPAPI nie
+                # przechodzi do cookiefile, co powoduje 403 zamiast pobrania)
+                "cookies_from_browser": None if self.cookies_file_var.get() else (
+                    self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None
+                ),
                 "cookiefile": self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
             },
             daemon=True,
