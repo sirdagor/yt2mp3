@@ -33,7 +33,7 @@ jobs:
       - name: Verify tool versions (smoke check)
         run: |
           python -m yt_dlp --version || true
-          which spotdl || echo "spotdl not installed (optional)"
+          python -c "import shutil; print('spotdl found:', shutil.which('spotdl') or 'not installed (optional)')" || true
 
       - name: Compile check
         run: |
@@ -69,16 +69,12 @@ jobs:
       - name: Dependency vulnerability audit (pip-audit, non-blocking report)
         run: |
           pip-audit --format json --output security-audit.json -r requirements.lock || echo "pip-audit completed (findings reported in security-audit.json)"
-          if [ -f security-audit.json ]; then
-            echo "::group::pip-audit results"
-            python -c "import json; d=json.load(open('security-audit.json')); print(f'Vulnerabilities found: {len(d.get(\"vulnerabilities\", []))}')"
-            echo "::endgroup::"
-          fi
+          python -c "import json; d=json.load(open('security-audit.json')); print(f'Vulnerabilities found: {len(d.get(\"vulnerabilities\", []))}')"
 
       - name: Generate SBOM (CycloneDX via pip freeze JSON)
         run: |
           python -m pip list --format=json > sbom.json
-          echo "SBOM generated: sbom.json ($(python -c "import json; print(len(json.load(open('sbom.json'))))" ) packages)"
+          python -c "import json; d=json.load(open('sbom.json')); print(f'SBOM generated: sbom.json ({len(d)} packages)')"
 
       - name: Upload security artifacts
         uses: actions/upload-artifact@v4
