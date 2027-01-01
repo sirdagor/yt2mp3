@@ -1001,7 +1001,7 @@ class TestPlaylistParallel(unittest.TestCase):
             self.assertEqual(mock_yt_dlp.YoutubeDL.call_count, 3)
 
     @patch("yt2mp3.yt_dlp")
-    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.download_service.embed_metadata_only")
     @patch("yt2mp3.download_thumbnail", return_value=None)
     def test_single_entry_not_parallel(self, mock_thumb, mock_meta, mock_yt_dlp):
         """Pojedynczy utwór nie używa puli wątków (max_workers=1 → sekwencyjnie)."""
