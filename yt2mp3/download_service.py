@@ -726,10 +726,10 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
+def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", cancel_event=None, job_context=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
     """Main download logic — used both by CLI and embedded in GUI."""
     # Per-task context replacing global cancel/progress state.
-    ctx = JobContext(cancel_event)
+    ctx = job_context or JobContext(cancel_event)
     from yt2mp3 import record_live_stream
     media_format = str(media_format or "mp3").lower()
     if out_dir is None:

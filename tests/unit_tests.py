@@ -486,8 +486,8 @@ class TestSpotifySupport(unittest.TestCase):
         self.assertEqual(artist, "Linkin Park")
         self.assertEqual(title, "Numb")
 
-    @patch("yt2mp3.download_spotify_with_spotdl")
-    @patch("yt2mp3.find_spotdl_command", return_value=["spotdl"])
+    @patch("yt2mp3.download_service.download_spotify_with_spotdl")
+    @patch("yt2mp3.download_service.find_spotdl_command", return_value=["spotdl"])
     def test_handle_spotify_prefers_spotdl_when_available(self, _mock_find, mock_dl):
         handle_spotify("https://open.spotify.com/playlist/abc", Path("/tmp/out"))
         mock_dl.assert_called_once_with("https://open.spotify.com/playlist/abc", Path("/tmp/out"), ["spotdl"])
