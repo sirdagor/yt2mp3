@@ -34,6 +34,12 @@ from pathlib import Path
 
 import yt_dlp
 
+try:
+    import browser_cookie3  # noqa: F401
+    _BROWSER_COOKIE3_AVAILABLE = True
+except ImportError:
+    _BROWSER_COOKIE3_AVAILABLE = False
+
 # ── Re-exports from submodules (public API, compatibility with tests and GUI) ──
 from yt2mp3.metadata import (  # noqa: E402
     safe_name,
@@ -1323,6 +1329,11 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
     media_format = str(media_format or "mp3").lower()
     try:
         _check_cancelled()
+        if cookies_from_browser and not _BROWSER_COOKIE3_AVAILABLE:
+            die(
+                "Obsługa ciasteczek z przeglądarki wymaga pakietu browser-cookie3.\n"
+                "Zainstaluj go poleceniem: pip install browser-cookie3"
+            )
         ffmpeg_path = ensure_ffmpeg()
 
         url = (url or "").strip()
