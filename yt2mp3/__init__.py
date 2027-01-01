@@ -1427,8 +1427,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                     "quiet": True,
                     "no_warnings": False,
                     "logger": _YdlLogger(),
-                    "extract_flat": "in_playlist",
-                    "noplaylist": True,
+                    "noplaylist": noplaylist,
                 }
                 if proxy:
                     ydl_info_opts["proxy"] = proxy
@@ -1468,7 +1467,6 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         ydl_info_opts = {
             "quiet": True,
             "no_warnings": False,
-            "extract_flat": "in_playlist",
             "noplaylist": noplaylist,
         }
         if proxy:
@@ -1477,6 +1475,18 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             ydl_info_opts["cookiefile"] = cookiefile
         if cookies_from_browser:
             ydl_info_opts["cookiesfrombrowser"] = (cookies_from_browser,)
+        if user_agent:
+            ydl_info_opts["http_headers"] = {"User-Agent": user_agent}
+        _ydl_info_masked = dict(ydl_info_opts)
+        if _ydl_info_masked.get("http_headers"):
+            _ydl_info_masked["http_headers"] = {
+                k: ("***" if k.lower() == "authorization" else v)
+                for k, v in _ydl_info_masked["http_headers"].items()
+            }
+        print(
+            f"[ydl_opts] {_ydl_info_masked}",
+            flush=True,
+        )
         try:
             with yt_dlp.YoutubeDL(ydl_info_opts) as ydl:
                 info = ydl.extract_info(url, download=False)

@@ -26,6 +26,7 @@ from yt2mp3.history import (  # noqa: E402
     USER_AGENTS_DESCRIBED,
     get_user_agent_for_label,
     resolve_user_agent_value,
+    rotate_user_agent,
 )
 
 
@@ -983,7 +984,6 @@ class Yt2Mp3Gui:
     def _toggle_technical_warnings(self):
         """Rozwija/zwija ukryte uwagi techniczne (deno/EJS challenge solver) w logu."""
         if not self.hidden_technical_warnings:
-            self._log("Brak ukrytych uwag technicznych.")
             return
         if self.technical_warnings_shown:
             # Zwijamy: usuwamy rozwinięte linie, zostawiamy jedną zwięzłą
@@ -1300,6 +1300,29 @@ class Yt2Mp3Gui:
                 norm="tak" if normalize else "nie",
             )
         )
+        # Priorytet: plik cookies.txt wygrywa z przeglądarką — nie przekazujemy obu naraz.
+        # cookiefile zależy tylko od czy ścieżka jest niepusta i plik istnieje (nie od checkboxa przeglądarki).
+        _cookies_file = self.cookies_file_var.get()
+        _cookiefile = (
+            _cookies_file
+            if _cookies_file and Path(_cookies_file).exists()
+            else None
+        )
+        _cookies_from_browser = (
+            None
+            if _cookiefile
+            else (self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None)
+        )
+
+        # Log źródła ciasteczek i User-Agenta w dzienniku (jak w outputcie CLI)
+        if _cookiefile:
+            self._log(f"Ciasteczka: plik {_cookiefile}")
+        elif _cookies_from_browser:
+            self._log(f"Ciasteczka: przeglądarka {_cookies_from_browser}")
+        else:
+            self._log("Ciasteczka: brak")
+        _ua_label = resolve_user_agent_value(self.user_agent_var.get()) if self.user_agent_enabled_var.get() else None
+        self._log(f"User-Agent: {_ua_label or 'losowy (rotacja)'}")
 
         self.worker_thread = threading.Thread(
             target=self._run_backend,
@@ -1313,8 +1336,8 @@ class Yt2Mp3Gui:
                 "metadata": metadata,
                 "skip_existing": skip_existing,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
-                "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
-                "cookiefile": self.cookies_file_var.get() if self.cookies_file_var.get() else None,
+                "cookies_from_browser": _cookies_from_browser,
+                "cookiefile": _cookiefile,
             },
             daemon=True,
         )
@@ -1325,6 +1348,11 @@ class Yt2Mp3Gui:
     ):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
+        # Loguj jakie źródło ciasteczek będzie używane (plik ma priorytet nad przeglądarką)
+        if cookiefile:
+            self.root.after(0, self._log, f"Ciasteczka: plik {cookiefile}")
+        elif cookies_from_browser:
+            self.root.after(0, self._log, f"Ciasteczka: przeglądarka {cookies_from_browser}")
         try:
             with redirect_stdout(stream), redirect_stderr(stream):
                 yt2mp3.run_download(
@@ -1337,17 +1365,16 @@ class Yt2Mp3Gui:
                     normalize=normalize,
                     metadata=metadata,
                     proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
-                    user_agent=resolve_user_agent_value(self.user_agent_var.get()) if self.user_agent_enabled_var.get() else None,
+                    user_agent=(
+                        resolve_user_agent_value(self.user_agent_var.get())
+                        if self.user_agent_enabled_var.get()
+                        else rotate_user_agent()
+                    ),
                     skip_existing=skip_existing,
                     retag=retag,
                     max_workers=self.workers_var.get(),
-                    # cookiefile ma pierwszeństwo przed cookiesfrombrowser (yt-dlp
-                    # próbuje najpierw cookiesfrombrowser i przy błędzie DPAPI nie
-                    # przechodzi do cookiefile, co powoduje 403 zamiast pobrania)
-                    cookies_from_browser=None if self.cookies_file_var.get() else (
-                        self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None
-                    ),
-                    cookiefile=self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
+                    cookies_from_browser=cookies_from_browser,
+                    cookiefile=cookiefile,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130

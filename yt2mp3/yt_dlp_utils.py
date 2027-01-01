@@ -73,5 +73,17 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         opts["postprocessors"] = postprocessors
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
+    _ydl_opts_masked = dict(opts)
+    if _ydl_opts_masked.get("http_headers"):
+        _ydl_opts_masked["http_headers"] = {
+            k: ("***" if k.lower() == "authorization" else v)
+            for k, v in _ydl_opts_masked["http_headers"].items()
+        }
+    if _ydl_opts_masked.get("cookiesfrombrowser"):
+        _ydl_opts_masked["cookiesfrombrowser"] = ("***" if isinstance(_ydl_opts_masked["cookiesfrombrowser"], tuple) else _ydl_opts_masked["cookiesfrombrowser"])
+    print(
+        f"[ydl_opts] {_ydl_opts_masked}",
+        flush=True,
+    )
     opts.update(extra)
     return opts
