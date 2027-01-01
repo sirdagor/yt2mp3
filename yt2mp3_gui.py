@@ -678,7 +678,7 @@ class Yt2Mp3Gui:
             cookies_row,
             text=t("cookies_browser_enable", self.lang),
             variable=self.cookies_enabled_var,
-            command=self._toggle_cookies_combo,
+            command=self._toggle_cookies_controls,
             style="Modern.TCheckbutton",
         )
         self.cookies_checkbox.pack(side="left", padx=(0, 4))
@@ -695,21 +695,26 @@ class Yt2Mp3Gui:
             style="Modern.TCombobox",
         )
         self.cookies_combo.pack(side="left")
-        ttk.Label(cookies_row, text=t("cookies_file", self.lang), style="Muted.TLabel").pack(
-            side="left", padx=(10, 4)
+
+        # Plik cookies.txt — osobny wiersz, łatwy do kliknięcia "Przeglądaj…"
+        cookies_file_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        cookies_file_row.pack(fill="x", pady=(4, 0))
+        self.cookies_file_label = ttk.Label(
+            cookies_file_row, text=t("cookies_file", self.lang), style="Muted.TLabel"
         )
+        self.cookies_file_label.pack(side="left", padx=(0, 4))
         self.cookies_file_var = tk.StringVar(value=self.config.get("cookies_file", ""))
         self.cookies_file_entry = ttk.Entry(
-            cookies_row,
+            cookies_file_row,
             textvariable=self.cookies_file_var,
-            width=30,
+            width=40,
             style="Modern.TEntry",
             state="normal" if self.cookies_enabled_var.get() else "disabled",
         )
-        self.cookies_file_entry.pack(side="left", padx=(0, 4))
+        self.cookies_file_entry.pack(side="left", padx=(0, 4), fill="x", expand=True)
         self.cookies_browse_btn = ttk.Button(
-            cookies_row,
-            text=t("cookies_browse", self.lang),
+            cookies_file_row,
+            text=f"📁 {t('cookies_browse', self.lang)}",
             command=self._browse_cookies_file,
             state="normal" if self.cookies_enabled_var.get() else "disabled",
         )
@@ -1161,8 +1166,8 @@ class Yt2Mp3Gui:
         if not self.user_agent_enabled_var.get():
             self.user_agent_var.set("")
 
-    def _toggle_cookies_combo(self):
-        """Toggles the cookies browser combobox on/off based on the checkbox."""
+    def _toggle_cookies_controls(self):
+        """Toggles cookies controls (browser combobox, file entry, browse button) based on the checkbox."""
         state = "readonly" if self.cookies_enabled_var.get() else "disabled"
         self.cookies_combo.configure(state=state)
         entry_state = "normal" if self.cookies_enabled_var.get() else "disabled"
