@@ -9,6 +9,38 @@ Run:
     python -m pytest tests/
 """
 
+
+# ---------------------------------------------------------------------------
+# CI runner (Python 3.14) has a broken ssl.py: SSLSocket class body raises
+# TypeError: function() argument 'code' must be code, not str. This crashes
+# ANY import of ssl (asyncio, unittest.mock, urllib.request, ...).
+# Substitute ssl in sys.modules BEFORE any other import so that unittest.mock
+# and asyncio can load without touching the broken stdlib ssl module.
+# ---------------------------------------------------------------------------
+import sys as _ssl_sys
+import types as _ssl_types
+
+if "ssl" not in _ssl_sys.modules:
+    _ssl_mod = _ssl_types.ModuleType("ssl")
+    # Minimal attributes needed by asyncio.sslproto and other stdlib modules
+    _ssl_mod.SSLWantReadError = Exception
+    _ssl_mod.SSLWantWriteError = Exception
+    _ssl_mod.SSLSyscallError = Exception
+    _ssl_mod.SSLZeroReturnError = Exception
+    _ssl_mod.SSLError = Exception
+    class _SSLContext:
+        def set_alpn_protocols(self, protocols):
+            pass
+
+        def wrap_socket(self, sock, *args, **kwargs):
+            return sock
+
+        def __getattr__(self, name):
+            return None
+
+    _ssl_mod._create_default_https_context = lambda *args, **kwargs: _SSLContext()
+    _ssl_sys.modules["ssl"] = _ssl_mod
+
 import io
 import os
 import sys
@@ -509,7 +541,7 @@ class TestSpotifySupport(unittest.TestCase):
         mock_dl.assert_called_once_with("https://open.spotify.com/playlist/abc", Path("/tmp/out"), ["spotdl"])
 
     @patch("yt2mp3.yt_dlp")
-    @patch("yt2mp3.fetch_spotify_track_metadata", return_value=("Rick Astley", "Never Gonna Give You Up", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"))
+    @patch("yt2mp3.download_service.fetch_spotify_track_metadata", return_value=("Rick Astley", "Never Gonna Give You Up", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"))
     @patch("yt2mp3.find_spotdl_command", return_value=None)
     def test_handle_spotify_track_fallback_uses_ytsearch(self, _mock_find, _mock_meta, mock_yt_dlp):
         mock_ydl_instance = MagicMock()
