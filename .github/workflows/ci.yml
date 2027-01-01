@@ -47,7 +47,7 @@ jobs:
       - name: Create /tmp directory on Windows
         if: matrix.os == 'Windows_NT'
         run: |
-          mkdir C:\tmp 2>$null || true
+          New-Item -ItemType Directory -Path C:\tmp -Force
 
       - name: Run unit tests (no network, no ffmpeg required)
         run: |
