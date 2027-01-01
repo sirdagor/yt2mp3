@@ -1,0 +1,7 @@
+# yt2mp3 locked dependencies (supply-chain integrity)
+# Generated from verified working environment.
+# Run: pip freeze > requirements.lock  (then review and pin only project deps)
+
+yt-dlp==2026.12.12
+browser-cookie3==0.20.1
+pycryptodomex==3.24.2
