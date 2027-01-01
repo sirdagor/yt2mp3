@@ -40,6 +40,15 @@ class _FakeYTDLPUtils:
         return name or "unknown"
 
 
+
+def fake_sanitize_filename(name, restricted=True):
+    """Deterministic stand-in for yt_dlp.utils.sanitize_filename used in tests."""
+    if not name:
+        return "unknown"
+    import re as _re
+    name = _re.sub(r'[<>:"\\|?*]', "_", name).strip().strip(" .")
+    return name or "unknown"
+
 class _FakeYTDLP:
     class YoutubeDL:
         def __init__(self, opts=None):
@@ -57,9 +66,6 @@ class _FakeYTDLP:
         def extract_info(self, url, download=False):
             return None
 
-
-sys.modules["yt_dlp"] = _FakeYTDLP()
-sys.modules["yt_dlp.utils"] = _FakeYTDLPUtils()
 
 from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     DownloadCancelled,
@@ -130,6 +136,13 @@ class TestTimeToSeconds(unittest.TestCase):
 
 
 class TestSafeName(unittest.TestCase):
+    def setUp(self):
+        self._sanitize_patch = patch("yt2mp3.metadata.sanitize_filename", side_effect=fake_sanitize_filename)
+        self._sanitize_patch.start()
+
+    def tearDown(self):
+        self._sanitize_patch.stop()
+
     def test_plain_text(self):
         self.assertEqual(safe_name("Moja Piosenka"), "Moja Piosenka")
 
@@ -865,6 +878,13 @@ class TestParseDescriptionMetadata(unittest.TestCase):
 
 
 class TestDuplicateDetection(unittest.TestCase):
+    def setUp(self):
+        self._sanitize_patch = patch("yt2mp3.metadata.sanitize_filename", side_effect=fake_sanitize_filename)
+        self._sanitize_patch.start()
+
+    def tearDown(self):
+        self._sanitize_patch.stop()
+
     def test_is_duplicate_true(self):
         from pathlib import Path
         import tempfile
@@ -907,20 +927,21 @@ class TestRetagFile(unittest.TestCase):
 
 
 class TestHistory(unittest.TestCase):
-    @patch("yt2mp3.HISTORY_FILE", new_callable=lambda: Path("/tmp/test_downloads_history.json"))
+    @patch("yt2mp3.HISTORY_FILE", new_callable=lambda: None)
     def test_append_and_load_history(self, mock_hist_file):
         from pathlib import Path
-        import os
-        # Usuń jeśli istnieje
-        if Path("/tmp/test_downloads_history.json").exists():
-            Path("/tmp/test_downloads_history.json").unlink()
-        append_history({"url": "https://youtube.com/watch?v=abc", "title": "Tytuł", "artist": "Artysta", "format": "mp3", "status": "downloaded", "timestamp": "2024-01-01 12:00:00"})
-        history = load_history()
-        self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]["title"], "Tytuł")
-        # Sprzątanie
-        if Path("/tmp/test_downloads_history.json").exists():
-            Path("/tmp/test_downloads_history.json").unlink()
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hist_file = Path(tmpdir) / "downloads.json"
+            with patch("yt2mp3.HISTORY_FILE", hist_file):
+                # Usuń jeśli istnieje
+                if hist_file.exists():
+                    hist_file.unlink()
+                append_history({"url": "https://youtube.com/watch?v=abc", "title": "Tytuł", "artist": "Artysta", "format": "mp3", "status": "downloaded", "timestamp": "2024-01-01 12:00:00"})
+                history = load_history()
+                self.assertEqual(len(history), 1)
+                self.assertEqual(history[0]["title"], "Tytuł")
 
 
 class TestRotateUserAgent(unittest.TestCase):

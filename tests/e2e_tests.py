@@ -258,7 +258,7 @@ class TestEndToEnd(unittest.TestCase):
 class TestTwitchE2E(unittest.TestCase):
     """Testy live-stream wymagające ffmpeg — pomijane na CI."""
 
-    @patch("yt2mp3.record_twitch_live_no_ads", return_value=True)
+    @patch("yt2mp3.live_service.record_twitch_live_no_ads", return_value=True)
     def test_record_live_stream_uses_ad_filter_for_twitch(self, mock_twitch_rec):
         from yt2mp3.live_service import record_live_stream
 

@@ -29,6 +29,7 @@ from yt2mp3.history import (  # noqa: E402
     resolve_user_agent_value,
     rotate_user_agent,
 )
+from yt2mp3.security import sanitize_url  # noqa: E402
 
 
 def get_app_dir():
@@ -1027,7 +1028,7 @@ class Yt2Mp3Gui:
                 status = rec.get("status", "")
                 title = rec.get("title", "")
                 artist = rec.get("artist", "")
-                url = rec.get("url", "")
+                url = sanitize_url(rec.get("url", ""))
                 line = f"[{ts}] [{status}] {artist} - {title} | {url}\n"
                 self.hist_log.insert("end", line)
         self.hist_log.see("end")
@@ -1063,7 +1064,7 @@ class Yt2Mp3Gui:
                     rec.get("status", ""),
                     rec.get("artist", ""),
                     rec.get("title", ""),
-                    rec.get("url", ""),
+                    sanitize_url(rec.get("url", "")),
                     rec.get("format", ""),
                     rec.get("error", ""),
                 ])

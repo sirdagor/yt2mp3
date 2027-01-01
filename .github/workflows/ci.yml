@@ -60,3 +60,31 @@ jobs:
             if not result.wasSuccessful():
               raise SystemExit(1)
           "
+
+      - name: Install supply-chain security tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit
+
+      - name: Dependency vulnerability audit (pip-audit, non-blocking report)
+        run: |
+          pip-audit --format json --output security-audit.json -r requirements.lock || echo "pip-audit completed (findings reported in security-audit.json)"
+          if [ -f security-audit.json ]; then
+            echo "::group::pip-audit results"
+            python -c "import json; d=json.load(open('security-audit.json')); print(f'Vulnerabilities found: {len(d.get(\"vulnerabilities\", []))}')"
+            echo "::endgroup::"
+          fi
+
+      - name: Generate SBOM (CycloneDX via pip freeze JSON)
+        run: |
+          python -m pip list --format=json > sbom.json
+          echo "SBOM generated: sbom.json ($(python -c "import json; print(len(json.load(open('sbom.json'))))" ) packages)"
+
+      - name: Upload security artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-artifacts-${{ matrix.os }}-${{ matrix.python-version }}
+          path: |
+            security-audit.json
+            sbom.json
+          retention-days: 30

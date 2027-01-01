@@ -178,7 +178,7 @@ class TestSecretRedaction(unittest.TestCase):
         self.assertIn("***", redacted)
 
     def test_redact_error_message_masks_authorization(self):
-        msg = 'Authorization: Bearer abc123def456'
+        msg = "Authorization: Bearer abc123def456"
         redacted = redact_error_message(msg)
         self.assertNotIn("abc123def456", redacted)
         self.assertIn("***", redacted)
@@ -188,6 +188,59 @@ class TestSecretRedaction(unittest.TestCase):
         redacted = redact_error_message(msg)
         self.assertNotIn("user:pass", redacted)
 
+
+
+class TestSec04UrlRedaction(unittest.TestCase):
+    """SEC-04: central sanitize_url() used consistently in history, logs, CSV."""
+
+    def test_sanitize_url_strips_query_params_with_tokens(self):
+        """URL query parameters (tokens, session IDs) must be stripped."""
+        self.assertEqual(
+            sanitize_url("https://youtube.com/watch?v=abc123&token=secret123&sig=xyz"),
+            "https://youtube.com/watch",
+        )
+        self.assertEqual(
+            sanitize_url("https://example.com/video?session=abc&key=def"),
+            "https://example.com/video",
+        )
+
+    def test_sanitize_url_strips_userinfo(self):
+        """user:pass@ in URL must be stripped."""
+        self.assertEqual(
+            sanitize_url("https://user:secret@example.com/video"),
+            "https://example.com/video",
+        )
+
+    def test_sanitize_url_strips_fragment(self):
+        """URL fragment must be stripped."""
+        self.assertEqual(
+            sanitize_url("https://example.com/video#section1"),
+            "https://example.com/video",
+        )
+
+    def test_sanitize_url_keeps_path_and_host(self):
+        """Scheme, host, port, path are preserved for debugging."""
+        self.assertEqual(
+            sanitize_url("https://example.com/path/to/video.mp4?token=abc"),
+            "https://example.com/path/to/video.mp4",
+        )
+        self.assertEqual(
+            sanitize_url("https://example.com:8443/video.mp4"),
+            "https://example.com:8443/video.mp4",
+        )
+
+    def test_sanitize_url_empty(self):
+        self.assertEqual(sanitize_url(""), "")
+
+    def test_redact_error_message_strips_token_from_url(self):
+        msg = "ERROR: [YouTube] abc123: Sign in. https://example.com/watch?v=abc123&token=secret123"
+        redacted = redact_error_message(msg)
+        self.assertNotIn("secret123", redacted)
+
+    def test_redact_error_message_strips_session_cookie(self):
+        msg = "Download failed: https://example.com/api?session=secret_session_id"
+        redacted = redact_error_message(msg)
+        self.assertNotIn("secret_session_id", redacted)
 
 class TestPrivateIPDetection(unittest.TestCase):
     """SEC-01 / SEC-02: private IP detection."""
