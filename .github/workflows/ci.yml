@@ -33,18 +33,17 @@ jobs:
       - name: Verify tool versions (smoke check)
         run: |
           python -m yt_dlp --version || true
-          ffmpeg -version | head -1 || true
           which spotdl || echo "spotdl not installed (optional)"
 
       - name: Compile check
         run: |
           python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/*.py
 
-      - name: Run unit tests (no network)
+      - name: Run unit tests (no network, no ffmpeg required)
         run: |
-          python -m unittest tests.unit_tests -v
+          python -m unittest tests.unit_tests tests.test_privacy -v
 
-      - name: Block unexpected outbound network in tests
+      - name: Block unexpected outbound network in unit tests
         run: |
           python -c "
             import socket
