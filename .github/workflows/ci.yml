@@ -37,7 +37,7 @@ jobs:
 
       - name: Compile check
         run: |
-          python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/metadata.py yt2mp3/history.py yt2mp3/history_repository.py yt2mp3/ffmpeg_utils.py yt2mp3/spotify_utils.py yt2mp3/yt_dlp_utils.py yt2mp3/download_service.py yt2mp3/live_service.py yt2mp3/cover_service.py yt2mp3/security.py tests/unit_tests.py tests/test_privacy.py tests/test_security.py tests/e2e_tests.py
+          PYTHONPATH=. python -m py_compile yt2mp3/__init__.py yt2mp3_gui.py yt2mp3/metadata.py yt2mp3/history.py yt2mp3/history_repository.py yt2mp3/ffmpeg_utils.py yt2mp3/spotify_utils.py yt2mp3/yt_dlp_utils.py yt2mp3/download_service.py yt2mp3/live_service.py yt2mp3/cover_service.py yt2mp3/security.py tests/unit_tests.py tests/test_privacy.py tests/test_security.py tests/e2e_tests.py
 
       - name: Run unit tests (no network, no ffmpeg required)
         run: |
