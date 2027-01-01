@@ -528,7 +528,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
-    from yt2mp3 import embed_cover_audio, embed_metadata_only, cut_with_ffmpeg
+    from yt2mp3.download_service import embed_cover_audio, embed_metadata_only, cut_with_ffmpeg
 
     info_metadata = extract_metadata_from_info(info)
     metadata = merge_metadata(info_metadata, metadata)

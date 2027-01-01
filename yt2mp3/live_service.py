@@ -36,13 +36,16 @@ def record_twitch_live_no_ads(stream_url, out_path, ffmpeg_bin, media_format="mp
     else:
         cmd += ["-vn", "-c:a", "libmp3lame", "-q:a", "0", str(out_path)]
 
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        **_no_window_kwargs(),
-    )
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            **_no_window_kwargs(),
+        )
+    except FileNotFoundError:
+        raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
 
     headers = {"User-Agent": "Mozilla/5.0"}
     seen = deque(maxlen=600)
@@ -175,17 +178,20 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
     else:
         cmd += ["-vn", "-c:a", "libmp3lame", "-q:a", "0", str(out_path)]
 
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-        **_no_window_kwargs(),
-    )
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            **_no_window_kwargs(),
+        )
+    except FileNotFoundError:
+        raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
 
     state = {"total_size": 0, "last_print": 0.0, "last_bytes": 0}
 
@@ -245,5 +251,5 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
     if cancelled:
         raise DownloadCancelled("Zatrzymano nagrywanie transmisji na żywo.")
     if proc.returncode not in (0, None):
-        die(f"ffmpeg zakończył nagrywanie LIVE z kodem błędu {proc.returncode}.")
+        raise RuntimeError(f"ffmpeg zakończył nagrywanie LIVE z kodem błędu {proc.returncode}.")
     return True

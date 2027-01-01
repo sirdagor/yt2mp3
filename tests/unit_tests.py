@@ -537,10 +537,14 @@ class TestEmbeddedBackendAndCancel(unittest.TestCase):
         self.assertEqual(lines, ["pierwsza", "druga", "trzecia"])
 
     def test_get_app_dir_frozen_uses_executable_parent(self):
-        with patch.object(sys, "frozen", True, create=True), patch.object(
-            sys, "executable", r"C:\AI\mp3\dist\yt2mp3_gui.exe"
-        ):
-            self.assertEqual(get_app_dir(), Path(r"C:\AI\mp3\dist").resolve())
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_exe = Path(tmpdir) / "yt2mp3_gui.exe"
+            with patch.object(sys, "frozen", True, create=True), patch.object(
+                sys, "executable", str(fake_exe)
+            ):
+                self.assertEqual(get_app_dir(), fake_exe.parent.resolve())
 
     def test_parse_item_line(self):
         self.assertEqual(parse_item_line("[item] 3/66"), {"index": 3, "total": 66, "name": ""})
@@ -631,7 +635,7 @@ class TestTwitchSupport(unittest.TestCase):
         self.assertEqual(parsed, {"downloaded": "124.50MiB", "speed": "3.20MiB/s", "file": "stream.mp4"})
         self.assertIsNone(parse_live_progress_line("[download]  45.2% of 12.34MiB at 1.23MiB/s ETA 00:15  song.webm"))
 
-    @patch("yt2mp3.handle_single_video")
+    @patch("yt2mp3.download_service.handle_single_video")
     @patch("yt2mp3.ensure_ffmpeg", return_value="ffmpeg")
     @patch("yt2mp3.yt_dlp")
     def test_run_download_live_stream_announces_live(self, mock_yt_dlp, _mock_ff, mock_single):
@@ -1524,7 +1528,12 @@ class TestGuiCookiesPriority(unittest.TestCase):
 
     def test_cookiefile_wins_over_browser(self):
         """Symulacja logiki z _start_download: plik cookies.txt -> cookiefile, browser -> None."""
-        cookies_file_var = "Y:/cookies.txt"
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as f:
+            cookies_file = f.name
+
+        cookies_file_var = cookies_file
         cookies_enabled_var = True
         cookies_browser_var = "firefox"
 
@@ -1540,8 +1549,10 @@ class TestGuiCookiesPriority(unittest.TestCase):
             else (cookies_browser_var if cookies_enabled_var else None)
         )
 
-        self.assertEqual(_cookiefile, "Y:/cookies.txt")
+        self.assertEqual(_cookiefile, cookies_file)
         self.assertIsNone(_cookies_from_browser)
+
+        Path(cookies_file).unlink(missing_ok=True)
 
     def test_browser_when_no_cookiefile(self):
         """Brak pliku cookies -> cookies_from_browser może być użyte."""

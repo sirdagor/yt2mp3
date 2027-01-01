@@ -44,7 +44,7 @@ def embed_cover_audio(audio_path, cover_path, ffmpeg_path=None, normalize=False,
     try:
         result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
     except FileNotFoundError:
-        die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+        raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
     if result.returncode != 0:
         err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
         raise subprocess.CalledProcessError(
@@ -89,7 +89,7 @@ def embed_metadata_only(path, metadata, ffmpeg_path=None):
     try:
         result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
     except FileNotFoundError:
-        die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+        raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
     if result.returncode != 0:
         err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
         raise subprocess.CalledProcessError(
@@ -144,7 +144,7 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
         try:
             result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
         except FileNotFoundError:
-            die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+            raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
         if result.returncode != 0:
             err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
             raise subprocess.CalledProcessError(
@@ -186,7 +186,7 @@ def retag_file(path, metadata, ffmpeg_path=None, cover_path=None, normalize=Fals
         try:
             result = subprocess.run(cmd, **_no_window_kwargs(), capture_output=True, text=True)
         except FileNotFoundError:
-            die(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
+            raise RuntimeError(f"ffmpeg nie został znaleziony: {ffmpeg_bin}")
         if result.returncode != 0:
             err = result.stderr.strip() or result.stdout.strip() or f"kod {result.returncode}"
             raise subprocess.CalledProcessError(
