@@ -40,6 +40,26 @@ try:
 except ImportError:
     _BROWSER_COOKIE3_AVAILABLE = False
 
+# Tłumaczenia błędów z zewnętrznego pliku JSON (nie na sztywno w kodzie)
+import json as _json
+import os as _os
+
+_ERROR_TRANS_PATH = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "translations.json")
+with open(_ERROR_TRANS_PATH, encoding="utf-8") as _f:
+    _ERROR_TRANS_DATA = _json.load(_f)
+_ERROR_TRANSLATIONS = _ERROR_TRANS_DATA["translations"]
+
+
+def _t_error(key, lang="pl", **kwargs):
+    """Tłumaczenie komunikatu błędu z translations.json (fallback na klucz)."""
+    text = _ERROR_TRANSLATIONS.get(lang, _ERROR_TRANSLATIONS["pl"]).get(key, key)
+    if kwargs:
+        try:
+            return text.format(**kwargs)
+        except (KeyError, IndexError):
+            return text
+    return text
+
 # ── Re-exports from submodules (public API, compatibility with tests and GUI) ──
 from yt2mp3.metadata import (  # noqa: E402
     safe_name,
@@ -1444,12 +1464,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         except yt_dlp.utils.DownloadError as e:
             err_msg = _format_download_error(url, e)
             if _is_auth_required(err_msg):
-                die(
-                    "Ten serwis wymaga zalogowanego konta (np. Reddit). "
-                    "Wczytaj ciasteczka z przeglądarki lub plik cookies.txt:\n"
-                    "  GUI: zaznacz „Użyj ciasteczek z przeglądarki” i wybierz plik cookies.txt\n"
-                    "  CLI: python -m yt2mp3 --cookies cookies.txt \"URL\""
-                )
+                die(_t_error("error_auth_required", "pl"))
             die(f"Nie można pobrać informacji ze źródła: {err_msg}")
         except Exception as e:  # noqa: BLE001
             die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
@@ -1506,12 +1521,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             })
             err_msg = _format_download_error(url, e)
             if _is_auth_required(err_msg):
-                die(
-                    "Ten serwis wymaga zalogowanego konta (np. Reddit). "
-                    "Wczytaj ciasteczka z przeglądarki lub plik cookies.txt:\n"
-                    "  GUI: zaznacz „Użyj ciasteczek z przeglądarki” i wybierz plik cookies.txt\n"
-                    "  CLI: python -m yt2mp3 --cookies cookies.txt \"URL\""
-                )
+                die(_t_error("error_auth_required", "pl"))
             die(f"Błąd pobierania: {err_msg}")
     finally:
         _active_cancel_event = None
