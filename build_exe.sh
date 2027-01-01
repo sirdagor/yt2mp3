@@ -7,4 +7,4 @@ PROJECT_DIR="${PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 
 cd "$PROJECT_DIR"
 
-"$PY" -m PyInstaller --noconfirm --clean --onedir --console --paths "$PROJECT_DIR" --add-data "translations_json;." yt2mp3_gui.py
+"$PY" -m PyInstaller --noconfirm --clean --onedir --console --paths "$PROJECT_DIR" --version-file "version_info.txt" --add-data "translations.json;." yt2mp3_gui.py
