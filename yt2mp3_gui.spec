@@ -5,7 +5,7 @@ a = Analysis(
     ['C:/AI/mp3/yt2mp3_gui.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('C:/AI/mp3/translations.json', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
