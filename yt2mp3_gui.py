@@ -1416,6 +1416,7 @@ class Yt2Mp3Gui:
                         playlist_mode=mode,
                         media_format=fmt,
                         cancel_event=self.cancel_event,
+                        job_context=yt2mp3.JobContext(self.cancel_event),
                         embed_thumbnail=embed_thumbnail,
                         normalize=normalize,
                         metadata=metadata,

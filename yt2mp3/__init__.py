@@ -181,6 +181,29 @@ class DownloadCancelled(Exception):
     """Raised when the user cancels the current download."""
 
 
+class JobContext:
+    """Per-task context replacing global cancel/progress state.
+
+    Holds the cancel event, progress tracking state and locks for a single
+    download job. Multiple jobs can run in parallel without clobbering each
+    other's progress or cancellation signals.
+    """
+
+    def __init__(self, cancel_event=None):
+        self.cancel_event = cancel_event if cancel_event is not None else threading.Event()
+        self.progress_lock = threading.Lock()
+        self.last_progress = {}
+        self.current_playlist_total = None
+        self.last_item_reported = None
+
+    def is_cancelled(self):
+        return self.cancel_event.is_set()
+
+    def check_cancelled(self):
+        if self.is_cancelled():
+            raise DownloadCancelled("Anulowano przez użytkownika.")
+
+
 def _is_cancelled(cancel_event=None):
     ev = cancel_event if cancel_event is not None else _active_cancel_event
     return ev is not None and ev.is_set()
@@ -192,8 +215,77 @@ def _check_cancelled(cancel_event=None):
 
 
 # ── yt-dlp hooks (patched by tests) ──
-def progress_hook(d, cancel_event=None):
-    """Displays yt-dlp download progress in console / GUI logs."""
+def progress_hook(d, cancel_event=None, job_context=None):
+    """Displays yt-dlp download progress in console / GUI logs.
+
+    If ``job_context`` is given, uses its per-job state instead of module
+    globals. ``cancel_event`` is kept for backward compatibility with tests.
+    """
+    if job_context is not None:
+        job_context.check_cancelled()
+        _progress_hook_with_ctx(d, job_context)
+        return
+    _check_cancelled(cancel_event)
+    _progress_hook_legacy(d, cancel_event)
+
+
+def _progress_hook_with_ctx(d, ctx):
+    info = d.get("info_dict") or {}
+    idx = info.get("playlist_index")
+    total = info.get("n_entries") or ctx.current_playlist_total
+    if idx and total:
+        item_key = (int(idx), int(total))
+        with ctx.progress_lock:
+            if item_key != ctx.last_item_reported:
+                ctx.last_item_reported = item_key
+                print(f"[item] {item_key[0]}/{item_key[1]}", flush=True)
+
+    status = d.get("status")
+    if status == "downloading":
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        downloaded = d.get("downloaded_bytes") or 0
+        is_live = bool(info.get("is_live")) or (total == 0 and downloaded > 0)
+        speed = d.get("speed") or 0
+        eta = d.get("eta") or 0
+        filename = Path(d.get("filename") or "").name
+        speed_mb = speed / 1024 / 1024 if speed else 0
+
+        key = filename
+        now = time.time()
+        with ctx.progress_lock:
+            last = ctx.last_progress.get(key)
+
+        if is_live:
+            downloaded_mb = downloaded / 1024 / 1024
+            if last is not None and abs(downloaded_mb - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
+                return
+            with ctx.progress_lock:
+                ctx.last_progress[key] = (downloaded_mb, now)
+            print(f"[download] LIVE  {downloaded_mb:.2f}MiB at {speed_mb:.2f}MiB/s  {filename}", flush=True)
+            return
+
+        pct = (downloaded / total * 100) if total else 0.0
+        with ctx.progress_lock:
+            last = ctx.last_progress.get(key)
+            if last is not None and abs(pct - last[0]) < 1.0 and abs(now - last[1]) < 1.0:
+                return
+            ctx.last_progress[key] = (pct, now)
+
+        eta_str = f"{int(eta):02d}:{int(eta % 60):02d}" if eta else "--:--"
+        total_mb = total / 1024 / 1024 if total else 0
+        print(
+            f"[download] {pct:5.1f}% of {total_mb:.2f}MiB at {speed_mb:.2f}MiB/s ETA {eta_str}  {filename}",
+            flush=True,
+        )
+    elif status == "finished":
+        filename = Path(d.get("filename") or "").name
+        print(f"[download] Zakończono pobieranie: {filename}")
+        with ctx.progress_lock:
+            ctx.last_progress.pop(filename, None)
+
+
+def _progress_hook_legacy(d, cancel_event=None):
+    """Legacy hook using module globals — kept for backward compatibility."""
     global _last_item_reported
     _check_cancelled(cancel_event)
 
@@ -251,8 +343,11 @@ def progress_hook(d, cancel_event=None):
             _last_progress.pop(filename, None)
 
 
-def postprocessor_hook(d):
+def postprocessor_hook(d, job_context=None):
     """Checks for cancellation also during postprocessor conversion (e.g. ffmpeg)."""
+    if job_context is not None:
+        job_context.check_cancelled()
+        return
     _check_cancelled()
 
 
@@ -947,7 +1042,8 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
 
 
 # ── Single video / playlist / Spotify handling ──
-def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
+def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, job_context=None, cookies_from_browser=None, cookiefile=None):
+    ctx = job_context or JobContext()
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
@@ -973,8 +1069,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             user_agent=user_agent,
             cookies_from_browser=cookies_from_browser,
         )
-        opts["progress_hooks"] = [progress_hook]
-        opts["postprocessor_hooks"] = [postprocessor_hook]
+        opts["progress_hooks"] = [lambda d: progress_hook(d, job_context=ctx)]
+        opts["postprocessor_hooks"] = [lambda d: postprocessor_hook(d, job_context=ctx)]
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         # Rozdziały mają już własne tytuły w nazwach plików – osadź je też w tagach ID3
@@ -1031,8 +1127,8 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
             cookies_from_browser=cookies_from_browser,
             cookiefile=cookiefile,
         )
-        opts["progress_hooks"] = [progress_hook]
-        opts["postprocessor_hooks"] = [postprocessor_hook]
+        opts["progress_hooks"] = [lambda d: progress_hook(d, job_context=ctx)]
+        opts["postprocessor_hooks"] = [lambda d: postprocessor_hook(d, job_context=ctx)]
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
         label = media_format.upper()
@@ -1092,12 +1188,13 @@ def _download_playlist_entry(
     cover_path,
     proxy,
     user_agent,
-    cancel_event,
+    job_context=None,
     cookies_from_browser=None,
     cookiefile=None,
 ):
     """Pobiera jeden utwór z playlisty i osadza metadane / okładkę (własny wątek)."""
-    if cancel_event is not None and cancel_event.is_set():
+    ctx = job_context or JobContext()
+    if ctx.cancel_event.is_set():
         raise DownloadCancelled("Anulowano przez użytkownika.")
 
     playlist_title = metadata.get("album", "playlist") if metadata else "playlist"
@@ -1128,9 +1225,11 @@ def _download_playlist_entry(
         cookies_from_browser=cookies_from_browser,
         cookiefile=cookiefile,
     )
-    opts["progress_hooks"] = [_make_entry_progress_hook(idx + 1, total, cancel_event)]
+    opts["progress_hooks"] = [
+        lambda d: progress_hook(d, job_context=ctx)
+    ]
     opts["postprocessor_hooks"] = [
-        lambda d: _check_cancelled(cancel_event)
+        lambda d: postprocessor_hook(d, job_context=ctx)
     ]
 
     with yt_dlp.YoutubeDL(opts) as ydl:
@@ -1177,15 +1276,15 @@ def _handle_playlist_sequential(
     cover_path=None,
     proxy=None,
     user_agent=None,
-    cancel_event=None,
+    job_context=None,
     cookies_from_browser=None,
     cookiefile=None,
 ):
     """Sekwencyjne pobieranie playlisty (zachowanie historyczne, max_workers=1)."""
-    global _current_playlist_total, _last_item_reported
+    ctx = job_context or JobContext()
     count = len(entries)
-    _current_playlist_total = count or None
-    _last_item_reported = None
+    ctx.current_playlist_total = count or None
+    ctx.last_item_reported = None
 
     opts = _build_ydl_opts(
         str(playlist_dir / "%(playlist_index)02d - %(title)s.%(ext)s"),
@@ -1200,8 +1299,8 @@ def _handle_playlist_sequential(
         cookies_from_browser=cookies_from_browser,
         cookiefile=cookiefile,
     )
-    opts["progress_hooks"] = [progress_hook]
-    opts["postprocessor_hooks"] = [postprocessor_hook]
+    opts["progress_hooks"] = [lambda d: progress_hook(d, job_context=ctx)]
+    opts["postprocessor_hooks"] = [lambda d: postprocessor_hook(d, job_context=ctx)]
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
 
@@ -1249,20 +1348,20 @@ def _handle_playlist_parallel(
     proxy=None,
     user_agent=None,
     max_workers=4,
-    cancel_event=None,
+    job_context=None,
     cookies_from_browser=None,
     cookiefile=None,
 ):
     """Równoległe pobieranie wpisów playlisty przez ThreadPoolExecutor."""
-    global _current_playlist_total, _last_item_reported
+    ctx = job_context or JobContext()
     total = len(entries)
-    _current_playlist_total = total or None
-    _last_item_reported = None
+    ctx.current_playlist_total = total or None
+    ctx.last_item_reported = None
 
     futures = {}
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         for idx, entry in enumerate(entries):
-            if cancel_event is not None and cancel_event.is_set():
+            if ctx.cancel_event.is_set():
                 break
             entry_url = entry.get("url") or entry.get("webpage_url")
             if not entry_url:
@@ -1282,15 +1381,15 @@ def _handle_playlist_parallel(
                 cover_path,
                 proxy,
                 user_agent,
-                cancel_event,
-                cookies_from_browser,
-                cookiefile,
+                job_context=ctx,
+                cookies_from_browser=cookies_from_browser,
+                cookiefile=cookiefile,
             )
             futures[future] = idx
 
         for future in as_completed(futures):
             idx = futures[future]
-            if cancel_event is not None and cancel_event.is_set():
+            if ctx.cancel_event.is_set():
                 future.cancel()
                 continue
             try:
@@ -1317,15 +1416,16 @@ def handle_playlist(
     user_agent=None,
     max_workers=1,
     cancel_event=None,
+    job_context=None,
     cookies_from_browser=None,
     cookiefile=None,
 ):
-    global _current_playlist_total, _last_item_reported
+    ctx = job_context or JobContext(cancel_event)
     playlist_title = info.get("title") or "playlist"
     entries = list(info.get("entries") or [])
     count = info.get("playlist_count") or len(entries)
-    _current_playlist_total = count or None
-    _last_item_reported = None
+    ctx.current_playlist_total = count or None
+    ctx.last_item_reported = None
     print(f"Wykryto playlistę: {playlist_title} ({count} pozycji)", flush=True)
 
     playlist_dir = out_root / safe_name(playlist_title)
@@ -1352,7 +1452,7 @@ def handle_playlist(
             proxy=proxy,
             user_agent=user_agent,
             max_workers=max_workers,
-            cancel_event=cancel_event,
+            job_context=ctx,
             cookies_from_browser=cookies_from_browser,
             cookiefile=cookiefile,
         )
@@ -1369,7 +1469,7 @@ def handle_playlist(
             cover_path=cover_path,
             proxy=proxy,
             user_agent=user_agent,
-            cancel_event=cancel_event,
+            job_context=ctx,
             cookies_from_browser=cookies_from_browser,
             cookiefile=cookiefile,
         )
@@ -1380,15 +1480,13 @@ def handle_playlist(
 # ── Main download logic ──
 def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
     """Main download logic — used both by CLI and embedded in GUI."""
-    global _active_cancel_event, _current_playlist_total, _last_item_reported
-    _active_cancel_event = cancel_event
-    _current_playlist_total = None
-    _last_item_reported = None
+    # Per-task context replacing global cancel/progress state.
+    ctx = JobContext(cancel_event)
     media_format = str(media_format or "mp3").lower()
     if out_dir is None:
         out_dir = DEFAULT_OUT
     try:
-        _check_cancelled()
+        ctx.check_cancelled()
         if cookies_from_browser and not _BROWSER_COOKIE3_AVAILABLE:
             die(
                 "Obsługa ciasteczek z przeglądarki wymaga pakietu browser-cookie3.\n"
@@ -1502,7 +1600,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
         except Exception as e:  # noqa: BLE001
             die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
 
-        _check_cancelled()
+        ctx.check_cancelled()
         if not info:
             die("Nie udało się pobrać metadanych (niedostępny materiał lub nieprawidłowy URL).")
 
@@ -1531,9 +1629,9 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
                 })
                 return
             if info.get("_type") == "playlist" or info.get("entries"):
-                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, cancel_event=cancel_event, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, job_context=ctx, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             else:
-                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
+                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, job_context=ctx, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             append_history({
                 "url": url,
                 "title": info.get("title", ""),
@@ -1557,9 +1655,7 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
                 die(_t_error("error_auth_required", "pl"))
             die(f"Błąd pobierania: {err_msg}")
     finally:
-        _active_cancel_event = None
-        _current_playlist_total = None
-        _last_item_reported = None
+        ctx.cancel_event = None
 
 
 # ── CLI ──
