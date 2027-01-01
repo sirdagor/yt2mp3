@@ -133,6 +133,12 @@ def load_history():
 
 
 # ── Exception and cancellation ──
+def _is_auth_required(msg: str) -> bool:
+    """Wykrywa błędy wymagające zalogowania się (np. Reddit 403 / Account authentication required)."""
+    low = (msg or "").lower()
+    return "account authentication is required" in low or ("403" in low and "reddit" in low)
+
+
 class DownloadCancelled(Exception):
     """Raised when the user cancels the current download."""
 
@@ -1436,7 +1442,15 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
         except DownloadCancelled:
             raise
         except yt_dlp.utils.DownloadError as e:
-            die(f"Nie można pobrać informacji ze źródła: {_format_download_error(url, e)}")
+            err_msg = _format_download_error(url, e)
+            if _is_auth_required(err_msg):
+                die(
+                    "Ten serwis wymaga zalogowanego konta (np. Reddit). "
+                    "Wczytaj ciasteczka z przeglądarki lub plik cookies.txt:\n"
+                    "  GUI: zaznacz „Użyj ciasteczek z przeglądarki” i wybierz plik cookies.txt\n"
+                    "  CLI: python -m yt2mp3 --cookies cookies.txt \"URL\""
+                )
+            die(f"Nie można pobrać informacji ze źródła: {err_msg}")
         except Exception as e:  # noqa: BLE001
             die(f"Nieoczekiwany błąd podczas analizy URL: {e}")
 
@@ -1490,7 +1504,15 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                 "error": str(e),
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             })
-            die(f"Błąd pobierania: {_format_download_error(url, e)}")
+            err_msg = _format_download_error(url, e)
+            if _is_auth_required(err_msg):
+                die(
+                    "Ten serwis wymaga zalogowanego konta (np. Reddit). "
+                    "Wczytaj ciasteczka z przeglądarki lub plik cookies.txt:\n"
+                    "  GUI: zaznacz „Użyj ciasteczek z przeglądarki” i wybierz plik cookies.txt\n"
+                    "  CLI: python -m yt2mp3 --cookies cookies.txt \"URL\""
+                )
+            die(f"Błąd pobierania: {err_msg}")
     finally:
         _active_cancel_event = None
         _current_playlist_total = None
