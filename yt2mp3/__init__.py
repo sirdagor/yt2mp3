@@ -1378,13 +1378,15 @@ def handle_playlist(
 
 
 # ── Main download logic ──
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
+def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
     """Main download logic — used both by CLI and embedded in GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
     _current_playlist_total = None
     _last_item_reported = None
     media_format = str(media_format or "mp3").lower()
+    if out_dir is None:
+        out_dir = DEFAULT_OUT
     try:
         _check_cancelled()
         if cookies_from_browser and not _BROWSER_COOKIE3_AVAILABLE:
@@ -1574,7 +1576,7 @@ def main():
     parser.add_argument(
         "--out",
         default=str(DEFAULT_OUT),
-        help="Destination folder (default C:\\AI\\mp3)",
+        help="Destination folder (default: user data dir or YT2MP3_OUT_DIR env)",
     )
     parser.add_argument(
         "--format",

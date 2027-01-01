@@ -1388,7 +1388,7 @@ class Yt2Mp3Gui:
                 try:
                     proc = subprocess.Popen(
                         cmd,
-                        cwd=r"C:\AI\mp3",
+                        cwd=str(Path(__file__).resolve().parent),
                         stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT,
                         text=True,

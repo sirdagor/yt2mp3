@@ -1432,9 +1432,9 @@ class TestEndToEnd(unittest.TestCase):
                         metadata=None,
                     )
 
-            history = load_history()
-            downloaded = [r for r in history if r.get("status") == "downloaded"]
-            self.assertGreaterEqual(len(downloaded), 1, f"Oczekiwano co najmniej 1 pobranie, otrzymano {len(downloaded)}")
+                history = load_history()
+                downloaded = [r for r in history if r.get("status") == "downloaded"]
+                self.assertGreaterEqual(len(downloaded), 1, f"Oczekiwano co najmniej 1 pobranie, otrzymano {len(downloaded)}")
 
 
 class TestProgressHookFloatEta(unittest.TestCase):

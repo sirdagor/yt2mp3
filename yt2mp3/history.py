@@ -13,7 +13,21 @@ from pathlib import Path
 
 from yt2mp3.metadata import safe_name
 
-DEFAULT_OUT = Path("C:/AI/mp3")
+
+def get_default_out_dir() -> Path:
+    """Resolve default output directory.
+
+    Priority:
+      1. YT2MP3_OUT_DIR environment variable
+      2. User data directory (~/.yt2mp3)
+    """
+    env_val = os.environ.get("YT2MP3_OUT_DIR")
+    if env_val:
+        return Path(env_val)
+    return Path.home() / ".yt2mp3"
+
+
+DEFAULT_OUT = get_default_out_dir()
 TEMP_SUBDIR = ".tmp"
 
 USER_AGENTS = [
