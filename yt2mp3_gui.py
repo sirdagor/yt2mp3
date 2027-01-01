@@ -1393,9 +1393,12 @@ class Yt2Mp3Gui:
                     cmd += ["--user-agent", user_agent_str]
                 cmd.append(url)
                 try:
+                    env = os.environ.copy()
+                    env["PYTHONPATH"] = str(Path(__file__).resolve().parent)
                     proc = subprocess.Popen(
                         cmd,
                         cwd=str(Path(__file__).resolve().parent),
+                        env=env,
                         stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT,
                         text=True,
