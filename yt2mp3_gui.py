@@ -1354,29 +1354,79 @@ class Yt2Mp3Gui:
             self.root.after(0, self._log, f"Ciasteczka: plik {cookiefile}")
         elif cookies_from_browser:
             self.root.after(0, self._log, f"Ciasteczka: przeglądarka {cookies_from_browser}")
+
+        user_agent_str = (
+            resolve_user_agent_value(self.user_agent_var.get())
+            if self.user_agent_enabled_var.get()
+            else rotate_user_agent()
+        )
+        is_reddit = ("reddit.com" in url or "v.redd.it" in url)
+
         try:
-            with redirect_stdout(stream), redirect_stderr(stream):
-                yt2mp3.run_download(
-                    url,
-                    out_dir=out,
-                    playlist_mode=mode,
-                    media_format=fmt,
-                    cancel_event=self.cancel_event,
-                    embed_thumbnail=embed_thumbnail,
-                    normalize=normalize,
-                    metadata=metadata,
-                    proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
-                    user_agent=(
-                        resolve_user_agent_value(self.user_agent_var.get())
-                        if self.user_agent_enabled_var.get()
-                        else rotate_user_agent()
-                    ),
-                    skip_existing=skip_existing,
-                    retag=retag,
-                    max_workers=self.workers_var.get(),
-                    cookies_from_browser=cookies_from_browser,
-                    cookiefile=cookiefile,
+            if is_reddit:
+                # Reddit przez podproces — wyizolowuje yt-dlp/ffmpeg w osobnym procesie,
+                # który po zakończeniu zwolni wszystkie uchwyty do plików (brak blokady na Windows).
+                python_exe = (
+                    r"C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
+                    if getattr(sys, "frozen", False)
+                    else sys.executable
                 )
+                cmd = [
+                    python_exe,
+                    "-m",
+                    "yt2mp3",
+                    "--format",
+                    fmt,
+                    "--out",
+                    out,
+                ]
+                if cookiefile:
+                    cmd += ["--cookies", cookiefile]
+                if user_agent_str:
+                    cmd += ["--user-agent", user_agent_str]
+                cmd.append(url)
+                try:
+                    proc = subprocess.Popen(
+                        cmd,
+                        cwd=r"C:\AI\mp3",
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        bufsize=1,
+                    )
+                    for line in proc.stdout:
+                        line = line.rstrip("\r\n")
+                        if line:
+                            self.root.after(0, self._log, line)
+                        if self.cancel_event.is_set():
+                            proc.terminate()
+                            break
+                    proc.wait()
+                    proc.stdout.close()  # zamknij pipe — bez tego na Windows proces może zostać zombie
+                    rc = proc.returncode or 0
+                except Exception as e:  # noqa: BLE001
+                    self.root.after(0, self._log, f"WYJĄTEK: {e}")
+                    self.root.after(0, self._log, traceback.format_exc())
+                    rc = 1
+            else:
+                with redirect_stdout(stream), redirect_stderr(stream):
+                    yt2mp3.run_download(
+                        url,
+                        out_dir=out,
+                        playlist_mode=mode,
+                        media_format=fmt,
+                        cancel_event=self.cancel_event,
+                        embed_thumbnail=embed_thumbnail,
+                        normalize=normalize,
+                        metadata=metadata,
+                        proxy=self.proxy_var.get() if self.proxy_enabled_var.get() else None,
+                        user_agent=user_agent_str,
+                        skip_existing=skip_existing,
+                        retag=retag,
+                        max_workers=self.workers_var.get(),
+                        cookies_from_browser=cookies_from_browser,
+                        cookiefile=cookiefile,
+                    )
         except yt2mp3.DownloadCancelled:
             rc = 130
         except SystemExit as e:
