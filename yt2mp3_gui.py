@@ -1321,7 +1321,7 @@ class Yt2Mp3Gui:
         self.worker_thread.start()
 
     def _run_backend(
-        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False, retag=False, max_workers=1
+        self, url, out, mode, fmt, embed_thumbnail=False, normalize=False, metadata=None, skip_existing=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None, **kwargs
     ):
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
