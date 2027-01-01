@@ -165,6 +165,14 @@ Bypass YouTube restrictions via proxy server and rotated User-Agent:
 python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
 ```
 
+### Cookies from browser (`--cookies-from-browser`)
+Some services (e.g. Reddit) now require authentication. Load cookies from your browser:
+```powershell
+python -m yt2mp3 --cookies-from-browser chrome "https://www.reddit.com/r/..."
+```
+Supported browsers: `chrome`, `firefox`, `edge`, `safari`, `opera`, `brave`, `vivaldi`.
+In GUI: check **Use cookies from browser** and pick a browser from the dropdown.
+
 ### Download history (`downloads.json`)
 Every download (success, error, duplicate, retag, live) is recorded in `downloads.json` next to the default output folder. The GUI has a "History" tab with preview and CSV export.
 

@@ -165,6 +165,14 @@ python -m yt2mp3 --retag pobrane.mp3 --artist "Nowy Artysta" --album "Nowy Album
 python -m yt2mp3 --proxy "http://127.0.0.1:8080" --user-agent "Mozilla/5.0 ..." "https://youtube.com/watch?v=..."
 ```
 
+### Ciasteczka z przeglądarki (`--cookies-from-browser`)
+Niektóre serwisy (np. Reddit) wymagają teraz uwierzytelnienia. Wczytaj ciasteczka z przeglądarki:
+```powershell
+python -m yt2mp3 --cookies-from-browser chrome "https://www.reddit.com/r/..."
+```
+Obsługiwane przeglądarki: `chrome`, `firefox`, `edge`, `safari`, `opera`, `brave`, `vivaldi`.
+W GUI: zaznacz **Użyj ciasteczek z przeglądarki** i wybierz przeglądarkę z listy rozwijanej.
+
 ### Historia pobrań (`downloads.json`)
 Każde pobranie jest zapisywane w `downloads.json` obok domyślnego folderu wyjściowego. W GUI dostępna jest zakładka „Historia” z podglądem i eksportem CSV.
 

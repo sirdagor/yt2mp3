@@ -109,6 +109,8 @@ TRANSLATIONS = {
         "opt_cover": "Embed cover (ID3)",
         "opt_norm": "Normalize loudness (loudnorm)",
         "workers_enable": "Use threads for playlists",
+        "cookies_browser": "Cookies from browser:",
+        "cookies_browser_enable": "Use cookies from browser",
         "folder_label": "Destination folder",
         "folder_browse": "Browse…",
         "folder_open": "Open folder",
@@ -152,6 +154,8 @@ TRANSLATIONS = {
         "skip_existing": "Pomiń istniejące pliki",
         "workers": "Wątki:",
         "workers_enable": "Użyj wątków dla playlisty",
+        "cookies_browser": "Ciasteczka z przeglądarki:",
+        "cookies_browser_enable": "Użyj ciasteczek z przeglądarki",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -223,6 +227,8 @@ TRANSLATIONS = {
         "user_agent_help": "User-Agent personalizado (vacío = rotación)",
         "skip_existing": "Omitir archivos existentes",
         "workers_enable": "Usar hilos para listas de reproducción",
+        "cookies_browser": "Cookies del navegador:",
+        "cookies_browser_enable": "Usar cookies del navegador",
         "retag": "Retaggear archivo existente",
         "history_tab": "Historial",
         "history_empty": "Sin historial de descargas",
@@ -295,6 +301,8 @@ TRANSLATIONS = {
         "skip_existing": "Pomiń istniejące pliki",
         "workers": "Wątki:",
         "workers_enable": "Użyj wątków dla playlisty",
+        "cookies_browser": "Ciasteczka z przeglądarki:",
+        "cookies_browser_enable": "Użyj ciasteczek z przeglądarki",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -885,6 +893,32 @@ class Yt2Mp3Gui:
         if self.user_agent_var.get() not in ua_labels:
             self.user_agent_combo.set(self.user_agent_var.get())
 
+        # Cookies from browser (helps with Reddit etc. that require authentication)
+        cookies_row = ttk.Frame(url_inner, style="CardInner.TFrame")
+        cookies_row.pack(fill="x", pady=(6, 0))
+        self.cookies_enabled_var = tk.BooleanVar(value=self.config.get("cookies_enabled", False))
+        self.cookies_checkbox = ttk.Checkbutton(
+            cookies_row,
+            text=t("cookies_browser_enable", self.lang),
+            variable=self.cookies_enabled_var,
+            command=self._toggle_cookies_combo,
+            style="Modern.TCheckbutton",
+        )
+        self.cookies_checkbox.pack(side="left", padx=(0, 4))
+        ttk.Label(cookies_row, text=t("cookies_browser", self.lang), style="Muted.TLabel").pack(
+            side="left", padx=(4, 4)
+        )
+        self.cookies_browser_var = tk.StringVar(value=self.config.get("cookies_browser", "chrome"))
+        self.cookies_combo = ttk.Combobox(
+            cookies_row,
+            textvariable=self.cookies_browser_var,
+            values=["chrome", "firefox", "edge", "safari", "opera", "brave", "vivaldi"],
+            width=12,
+            state="readonly" if self.cookies_enabled_var.get() else "disabled",
+            style="Modern.TCombobox",
+        )
+        self.cookies_combo.pack(side="left")
+
         # Metadata fields (behind checkbox)
         self.meta_enabled_var = tk.BooleanVar(
             value=any(self.config.get(f"meta_{key}", "") for key in ("artist", "album", "genre", "year", "comment"))
@@ -1331,6 +1365,11 @@ class Yt2Mp3Gui:
         if not self.user_agent_enabled_var.get():
             self.user_agent_var.set("")
 
+    def _toggle_cookies_combo(self):
+        """Toggles the cookies browser combobox on/off based on the checkbox."""
+        state = "readonly" if self.cookies_enabled_var.get() else "disabled"
+        self.cookies_combo.configure(state=state)
+
     def _toggle_metadata(self):
         """Shows/hides the metadata fields based on the checkbox."""
         if self.meta_enabled_var.get():
@@ -1401,6 +1440,8 @@ class Yt2Mp3Gui:
                 "skip_existing": skip_existing,
                 "workers": self.workers_var.get(),
                 "workers_enabled": self.workers_enabled_var.get(),
+                "cookies_enabled": self.cookies_enabled_var.get(),
+                "cookies_browser": self.cookies_browser_var.get(),
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
                 "proxy": self.proxy_var.get(),
@@ -1440,6 +1481,7 @@ class Yt2Mp3Gui:
                 "metadata": metadata,
                 "skip_existing": skip_existing,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
+                "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
             },
             daemon=True,
         )
@@ -1466,6 +1508,7 @@ class Yt2Mp3Gui:
                     skip_existing=skip_existing,
                     retag=retag,
                     max_workers=self.workers_var.get(),
+                    cookies_from_browser=self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -1548,6 +1591,7 @@ class Yt2Mp3Gui:
                 "skip_existing": False,
                 "retag": True,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
+                "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
             },
             daemon=True,
         )
