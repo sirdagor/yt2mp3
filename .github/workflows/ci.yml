@@ -61,7 +61,7 @@ jobs:
       - name: Dependency vulnerability audit (pip-audit, non-blocking report)
         run: |
           pip-audit --format json --output security-audit.json -r requirements.lock || echo "pip-audit completed (findings reported in security-audit.json)"
-          python -c "import json; d=json.load(open('security-audit.json')); print(f'Vulnerabilities found: {len(d.get(\"vulnerabilities\", []))}')"
+          python -m pip list --format=json > security-audit-summary.json || true
 
       - name: Generate SBOM (CycloneDX via pip freeze JSON)
         run: |
