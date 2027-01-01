@@ -239,6 +239,24 @@ During download `yt-dlp` prints progress to stdout (captured and parsed by the G
 
 Updates are throttled (min. 1% change or 1 second) so the log doesn't get flooded.
 
+## Privacy & Security (facts from the code)
+
+### No telemetry
+The application does not send any user data, device information, or download history to external servers. There are no analytics modules, crash reporters, or installation identifiers in the code.
+
+### Network
+- Network traffic occurs only when downloading media via `yt-dlp` and when fetching metadata from Spotify (track page) or streaming Twitch HLS segments.
+- The application does not auto-update `yt-dlp` or `spotdl` (`noupdate = True` in yt-dlp options). Dependency versions are not locked in a lockfile — users are responsible for keeping them updated.
+- Optional `cookies.txt` and browser cookies are passed directly to `yt-dlp`/`spotdl` as process arguments. They are not sent anywhere else.
+
+### Logs
+- The application log may contain the cookie *file name* (e.g. `cookies.txt`), never the full path — only if cookie usage is enabled. Cookie contents are never logged.
+- Error messages may contain the source URL. Do not share application logs with third parties if they contain sensitive addresses.
+
+### Local files
+- Download history (`downloads.json`) is stored locally in the application data directory. It is never sent outside the device.
+- Temporary download and cover files are written to the system temp directory and deleted after use.
+
 ## Languages
 
 The GUI supports **English (🇺🇸)**, **Español (🇪🇸)** and **Polski (🇵🇱)**. Click the language button in the top-right of the action bar to cycle between them; your choice is saved in `yt2mp3_config.json` and restored on next launch.

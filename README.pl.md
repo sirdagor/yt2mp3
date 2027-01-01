@@ -239,6 +239,24 @@ Podczas pobierania `yt-dlp` wypisuje postęp na standardowe wyjście (przechwyty
 
 Aktualizacje są ograniczane (min. 1% zmiany lub 1 sekunda), aby log nie był zalewany.
 
+## Prywatność i bezpieczeństwo (fakty z kodu)
+
+### Brak telemetrii
+Aplikacja nie wysyła żadnych danych o użytkowniku, informacji o urządzeniu ani historii pobrań na zewnętrzne serwery. W kodzie nie ma modułów analitycznych, reporterów awarii ani identyfikatorów instalacji.
+
+### Sieć
+- Ruch sieciowy występuje tylko podczas pobierania mediów przez `yt-dlp` oraz podczas pobierania metadanych ze Spotify (strona utworu) lub strumieni HLS Twitcha.
+- Aplikacja nie wykonuje auto-update `yt-dlp` ani `spotdl` (`noupdate = True` w opcjach yt-dlp). Wersje zależności nie są zablokowane w pliku lock — użytkownik odpowiada za ich aktualizację.
+- Opcjonalny plik `cookies.txt` oraz ciasteczka z przeglądarki są przekazywane bezpośrednio do `yt-dlp`/`spotdl` jako argumenty procesu. Nie są wysyłane nigdzie indziej.
+
+### Logi
+- Dziennik aplikacji może zawierać nazwę pliku ciasteczek (np. `cookies.txt`), nigdy pełnej ścieżki — tylko jeśli obsługa ciasteczek jest włączona. Zawartość pliku cookies nigdy nie jest logowana.
+- Komunikaty błędów mogą zawierać adres URL źródłowy. Nie udostępniaj dziennika aplikacji osobom trzecim, jeśli zawiera on wrażliwe adresy.
+
+### Pliki lokalne
+- Historia pobrań (`downloads.json`) jest przechowywana lokalnie w katalogu danych aplikacji. Nie jest wysyłana poza urządzenie.
+- Tymczasowe pliki pobierania i okładek zapisywane są w katalogu tymczasowym systemu i usuwane po zakończeniu.
+
 ## Języki
 
 GUI obsługuje **English (🇺🇸)**, **Español (🇪🇸)** i **Polski (🇵🇱)**. Kliknij przycisk języka w prawym górnym rogu paska akcji, aby przełączać między nimi; wybór jest zapisywany w `yt2mp3_config.json` i przywracany przy następnym uruchomieniu.
