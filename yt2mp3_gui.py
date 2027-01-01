@@ -1459,9 +1459,19 @@ class Yt2Mp3Gui:
 
 
 def main():
-    root = tk.Tk()
-    Yt2Mp3Gui(root)
-    root.mainloop()
+    try:
+        root = tk.Tk()
+        Yt2Mp3Gui(root)
+        root.mainloop()
+    except Exception:
+        import traceback
+        log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "debug_gui.log")
+        with open(log_path, "a", encoding="utf-8", buffering=1) as f:
+            f.write("=== FATAL GUI START ERROR ===\n")
+            f.write(traceback.format_exc())
+            f.write("\n")
+            f.flush()
+        raise
 
 
 if __name__ == "__main__":
