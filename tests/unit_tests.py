@@ -106,6 +106,12 @@ from yt2mp3_gui import (  # noqa: E402
 )
 from yt2mp3.yt_dlp_utils import _build_ydl_opts  # noqa: E402
 
+from tests.test_privacy import (  # noqa: E402
+    TestNoAutoUpdate,
+    TestCookieLogSanitization,
+    TestErrorMessageSanitization,
+)
+
 
 class TestTimeToSeconds(unittest.TestCase):
     def test_mm_ss(self):

@@ -1,0 +1,11 @@
+# yt2mp3 dependencies (pinned for supply-chain integrity)
+# Generated from verified working environment.
+# Optional dependencies are commented out — install only if needed.
+
+yt-dlp==2026.12.12
+browser-cookie3==0.20.1
+
+# Optional — install only if you use the corresponding feature:
+# spotdl (Spotify playlist/album support)
+# mutagen (metadata editing fallback)
+# Cryptodome (encryption helpers used by some extractors)

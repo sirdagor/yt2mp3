@@ -1316,8 +1316,9 @@ class Yt2Mp3Gui:
         )
 
         # Log źródła ciasteczek i User-Agenta w dzienniku (jak w outputcie CLI)
+        # Logujemy tylko nazwę pliku, nie pełną ścieżkę (prywatność).
         if _cookiefile:
-            self._log(f"Ciasteczka: plik {_cookiefile}")
+            self._log(f"Ciasteczka: plik {Path(_cookiefile).name}")
         elif _cookies_from_browser:
             self._log(f"Ciasteczka: przeglądarka {_cookies_from_browser}")
         else:

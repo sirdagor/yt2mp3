@@ -146,8 +146,19 @@ def fetch_spotify_track_metadata(url):
 
 
 def _format_download_error(url, err):
-    """Returns a readable error message for yt_dlp.utils.DownloadError."""
+    """Returns a readable error message for yt_dlp.utils.DownloadError.
+
+    Strips query strings from URLs in the error message to avoid leaking
+    session tokens or other sensitive parameters in logs/GUI.
+    """
     msg = str(err)
+    # Usuń query string z URL-i w komunikacie błędu (prywatność: brak tokenów w logach).
+    import re as _re
+    msg = _re.sub(
+        r"([a-zA-Z][a-zA-Z0-9+.-]*://[^?\s'\"<>]*)\?[^\s'\"<>]*",
+        r"\1[query stripped]",
+        msg,
+    )
     low = msg.lower()
     if is_twitch_url(url) and any(
         token in low for token in ("subscriber-only", "sub-only", "only available to subscribers")
