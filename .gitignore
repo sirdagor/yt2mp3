@@ -10,3 +10,17 @@ __pycache__/
 yt2mp3_config.json
 downloads.json
 dist/yt2mp3_config.json
+
+# Pobrane pliki multimedialne (testy)
+*.mp3
+*.mp4
+*.m4a
+*.jpg
+*.jpeg
+*.png
+*.webm
+*.wav
+*.flac
+*.opus
+*.mkv
+*.avi
