@@ -1314,7 +1314,7 @@ class Yt2Mp3Gui:
                 "skip_existing": skip_existing,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
                 "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
-                "cookiefile": self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
+                "cookiefile": self.cookies_file_var.get() if self.cookies_file_var.get() else None,
             },
             daemon=True,
         )
@@ -1436,7 +1436,7 @@ class Yt2Mp3Gui:
                 "cookies_from_browser": None if self.cookies_file_var.get() else (
                     self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None
                 ),
-                "cookiefile": self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
+                "cookiefile": self.cookies_file_var.get() if self.cookies_file_var.get() else None,
             },
             daemon=True,
         )
