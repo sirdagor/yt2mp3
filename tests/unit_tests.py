@@ -10,6 +10,39 @@ Run:
 """
 
 
+
+# CI runner (Python 3.14) has a broken ssl.py: SSLSocket class body raises
+# TypeError: function() argument 'code' must be code, not str. This crashes
+# ANY import of ssl (asyncio, unittest.mock, ...). Try real ssl first,
+# fall back to a minimal stub if it fails.
+# ---------------------------------------------------------------------------
+import sys as _ssl_sys
+import types as _ssl_types
+
+if "ssl" not in _ssl_sys.modules:
+    try:
+        import ssl as _real_ssl
+        _ssl_sys.modules["ssl"] = _real_ssl
+    except Exception:
+        _ssl_mod = _ssl_types.ModuleType("ssl")
+        _ssl_mod.SSLWantReadError = Exception
+        _ssl_mod.SSLWantWriteError = Exception
+        _ssl_mod.SSLSyscallError = Exception
+        _ssl_mod.SSLZeroReturnError = Exception
+        _ssl_mod.SSLError = Exception
+        class _SSLContext:
+            def set_alpn_protocols(self, protocols):
+                pass
+
+            def wrap_socket(self, sock, *args, **kwargs):
+                return sock
+
+            def __getattr__(self, name):
+                return None
+
+        _ssl_mod._create_default_https_context = lambda *args, **kwargs: _SSLContext()
+        _ssl_sys.modules["ssl"] = _ssl_mod
+
 import io
 import os
 import sys
