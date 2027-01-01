@@ -173,6 +173,13 @@ python -m yt2mp3 --cookies-from-browser chrome "https://www.reddit.com/r/..."
 Supported browsers: `chrome`, `firefox`, `edge`, `safari`, `opera`, `brave`, `vivaldi`.
 In GUI: check **Use cookies from browser** and pick a browser from the dropdown.
 
+### Cookies file (`--cookies`)
+If reading cookies from the browser fails (e.g. browser is locked/open), export cookies to a `cookies.txt` file (e.g. via the "Get cookies.txt LOCALLY" browser extension) and pass the path:
+```powershell
+python -m yt2mp3 --cookies cookies.txt "https://www.reddit.com/r/..."
+```
+In GUI: check **Use cookies from browser**, enter the path to `cookies.txt`, or click **Browse…**.
+
 ### Download history (`downloads.json`)
 Every download (success, error, duplicate, retag, live) is recorded in `downloads.json` next to the default output folder. The GUI has a "History" tab with preview and CSV export.
 

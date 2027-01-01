@@ -173,6 +173,13 @@ python -m yt2mp3 --cookies-from-browser chrome "https://www.reddit.com/r/..."
 Obsługiwane przeglądarki: `chrome`, `firefox`, `edge`, `safari`, `opera`, `brave`, `vivaldi`.
 W GUI: zaznacz **Użyj ciasteczek z przeglądarki** i wybierz przeglądarkę z listy rozwijanej.
 
+### Plik cookies (`--cookies`)
+Jeśli odczyt ciasteczek z przeglądarki się nie powiedzie (np. przeglądarka jest otwarta/zablokowana), wyeksportuj ciasteczka do pliku `cookies.txt` (np. rozszerzeniem "Get cookies.txt LOCALLY") i podaj ścieżkę:
+```powershell
+python -m yt2mp3 --cookies cookies.txt "https://www.reddit.com/r/..."
+```
+W GUI: zaznacz **Użyj ciasteczek z przeglądarki**, wpisz ścieżkę do `cookies.txt` lub kliknij **Przeglądaj…**.
+
 ### Historia pobrań (`downloads.json`)
 Każde pobranie jest zapisywane w `downloads.json` obok domyślnego folderu wyjściowego. W GUI dostępna jest zakładka „Historia” z podglądem i eksportem CSV.
 

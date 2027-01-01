@@ -500,7 +500,7 @@ def download_spotify_with_spotdl(url, out_root, spotdl_cmd):
     print(f"Gotowe: pobrano ze Spotify do {out_root}", flush=True)
 
 
-def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None, cookies_from_browser=None):
+def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
     """Downloads a single Spotify track via YouTube search (without spotdl)."""
     print("Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…", flush=True)
     artist, title, resolved_url = fetch_spotify_track_metadata(url)
@@ -526,6 +526,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
         proxy=proxy,
         user_agent=user_agent,
         cookies_from_browser=cookies_from_browser,
+        cookiefile=cookiefile,
     )
     opts["progress_hooks"] = [progress_hook]
     opts["postprocessor_hooks"] = [postprocessor_hook]
@@ -538,7 +539,7 @@ def download_spotify_track_fallback(url, out_root, ffmpeg_path=None, media_forma
     print(f"Gotowe: zapisano utwór ze Spotify jako {label} w {out_root}", flush=True)
 
 
-def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None, cookies_from_browser=None):
+def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
     """Hybrid handling of Spotify links: spotdl (if available) or ytsearch1 fallback."""
     spotdl_cmd = find_spotdl_command()
     if spotdl_cmd and _is_audio_format(media_format):
@@ -558,11 +559,12 @@ def handle_spotify(url, out_root, ffmpeg_path=None, media_format="mp3", metadata
         url, out_root, ffmpeg_path=ffmpeg_path, media_format=media_format,
         metadata=metadata, proxy=proxy, user_agent=user_agent,
         cookies_from_browser=cookies_from_browser,
+        cookiefile=cookiefile,
     )
 
 
 # ── yt-dlp options ──
-def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None):
+def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
     opts = {
         "format": "bestaudio/best",
         "outtmpl": out_tmpl,
@@ -583,6 +585,8 @@ def download_single_audio(url, out_tmpl, extra=None, ffmpeg_path=None, embed_thu
         opts["http_headers"] = {"User-Agent": user_agent}
     if cookies_from_browser:
         opts["cookiesfrombrowser"] = cookies_from_browser
+    if cookiefile:
+        opts["cookiefile"] = cookiefile
     if embed_thumbnail:
         opts["writethumbnail"] = True
         opts.setdefault("postprocessors", []).append({"key": "EmbedThumbnail"})
@@ -899,7 +903,7 @@ def record_live_stream(info, out_root, ffmpeg_path=None, media_format="mp3", sou
 
 
 # ── Single video / playlist / Spotify handling ──
-def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None):
+def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3", embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
     title = info.get("title") or "film"
     chapters = info.get("chapters") or []
     description = info.get("description") or ""
@@ -955,7 +959,7 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
 
         video_id = info.get("id") or "audio"
         tmpl = str(tmp_root / f"full_{video_id}.%(ext)s")
-        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser)
+        download_single_audio(url, tmpl, ffmpeg_path=ffmpeg_path, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
 
         candidates = list(tmp_root.glob(f"full_{video_id}.*"))
         if not candidates:
@@ -1045,6 +1049,7 @@ def _download_playlist_entry(
     user_agent,
     cancel_event,
     cookies_from_browser=None,
+    cookiefile=None,
 ):
     """Pobiera jeden utwór z playlisty i osadza metadane / okładkę (własny wątek)."""
     if cancel_event is not None and cancel_event.is_set():
@@ -1076,6 +1081,7 @@ def _download_playlist_entry(
         proxy=proxy,
         user_agent=user_agent,
         cookies_from_browser=cookies_from_browser,
+        cookiefile=cookiefile,
     )
     opts["progress_hooks"] = [_make_entry_progress_hook(idx + 1, total, cancel_event)]
     opts["postprocessor_hooks"] = [
@@ -1128,6 +1134,7 @@ def _handle_playlist_sequential(
     user_agent=None,
     cancel_event=None,
     cookies_from_browser=None,
+    cookiefile=None,
 ):
     """Sekwencyjne pobieranie playlisty (zachowanie historyczne, max_workers=1)."""
     global _current_playlist_total, _last_item_reported
@@ -1146,6 +1153,7 @@ def _handle_playlist_sequential(
         proxy=proxy,
         user_agent=user_agent,
         cookies_from_browser=cookies_from_browser,
+        cookiefile=cookiefile,
     )
     opts["progress_hooks"] = [progress_hook]
     opts["postprocessor_hooks"] = [postprocessor_hook]
@@ -1198,6 +1206,7 @@ def _handle_playlist_parallel(
     max_workers=4,
     cancel_event=None,
     cookies_from_browser=None,
+    cookiefile=None,
 ):
     """Równoległe pobieranie wpisów playlisty przez ThreadPoolExecutor."""
     global _current_playlist_total, _last_item_reported
@@ -1230,6 +1239,7 @@ def _handle_playlist_parallel(
                 user_agent,
                 cancel_event,
                 cookies_from_browser,
+                cookiefile,
             )
             futures[future] = idx
 
@@ -1263,6 +1273,7 @@ def handle_playlist(
     max_workers=1,
     cancel_event=None,
     cookies_from_browser=None,
+    cookiefile=None,
 ):
     global _current_playlist_total, _last_item_reported
     playlist_title = info.get("title") or "playlist"
@@ -1298,6 +1309,7 @@ def handle_playlist(
             max_workers=max_workers,
             cancel_event=cancel_event,
             cookies_from_browser=cookies_from_browser,
+            cookiefile=cookiefile,
         )
     else:
         _handle_playlist_sequential(
@@ -1314,13 +1326,14 @@ def handle_playlist(
             user_agent=user_agent,
             cancel_event=cancel_event,
             cookies_from_browser=cookies_from_browser,
+            cookiefile=cookiefile,
         )
 
     print(f"Gotowe: playlista zapisana do {playlist_dir}", flush=True)
 
 
 # ── Main download logic ──
-def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None):
+def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="mp3", cancel_event=None, embed_thumbnail=False, normalize=False, metadata=None, proxy=None, user_agent=None, skip_existing=False, force=False, retag=False, max_workers=1, cookies_from_browser=None, cookiefile=None):
     """Main download logic — used both by CLI and embedded in GUI."""
     global _active_cancel_event, _current_playlist_total, _last_item_reported
     _active_cancel_event = cancel_event
@@ -1393,7 +1406,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                 return
 
         if is_spotify_url(url):
-            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser)
+            handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             return
 
         noplaylist = playlist_mode == "single"
@@ -1456,9 +1469,9 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                 })
                 return
             if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
-                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, cancel_event=cancel_event, cookies_from_browser=cookies_from_browser)
+                handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, cancel_event=cancel_event, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             else:
-                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser)
+                handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             append_history({
                 "url": url,
                 "title": info.get("title", ""),
@@ -1564,6 +1577,11 @@ def main():
         default=None,
         help="Load cookies from browser (chrome, firefox, edge, safari, opera, brave, ...)",
     )
+    parser.add_argument(
+        "--cookies",
+        default=None,
+        help="Path to cookies.txt file (exported from browser, e.g. via Get cookies.txt LOCALLY extension)",
+    )
     playlist_group = parser.add_mutually_exclusive_group()
     playlist_group.add_argument(
         "--no-playlist",
@@ -1646,6 +1664,7 @@ def main():
                         force=args.force,
                         max_workers=args.workers,
                         cookies_from_browser=args.cookies_from_browser,
+                        cookiefile=args.cookies,
                     )
                 except SystemExit as e:
                     if e.code != 0:
@@ -1671,6 +1690,7 @@ def main():
                 retag=True,
                 max_workers=args.workers,
                 cookies_from_browser=args.cookies_from_browser,
+                cookiefile=args.cookies,
             )
         else:
             url = args.url or input("Wklej URL dowolnego serwisu yt-dlp: ").strip()
@@ -1688,6 +1708,7 @@ def main():
                 force=args.force,
                 max_workers=args.workers,
                 cookies_from_browser=args.cookies_from_browser,
+                cookiefile=args.cookies,
             )
     except DownloadCancelled:
         die("Anulowano przez użytkownika.", code=130)

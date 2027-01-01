@@ -377,7 +377,7 @@ class TestPlaylistAndChaptersFlow(unittest.TestCase):
             out_root = Path(tmpdir)
             tmp_file = out_root / ".tmp" / "full_vid2.webm"
 
-            def fake_download(url, tmpl, ffmpeg_path=None, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None):
+            def fake_download(url, tmpl, ffmpeg_path=None, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None):
                 tmp_file.parent.mkdir(parents=True, exist_ok=True)
                 tmp_file.write_bytes(b"audio")
 

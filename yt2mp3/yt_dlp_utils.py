@@ -37,7 +37,7 @@ def _is_video_format(media_format: str) -> bool:
     return media_format.lower() in VIDEO_FORMATS
 
 
-def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, **extra):
+def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbnail=False, metadata=None, proxy=None, user_agent=None, cookies_from_browser=None, cookiefile=None, **extra):
     """Builds yt_dlp.YoutubeDL options for the selected format (audio or video)."""
     media_format = (media_format or "mp3").lower()
     opts = {
@@ -54,6 +54,8 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         opts["http_headers"] = {"User-Agent": user_agent}
     if cookies_from_browser:
         opts["cookiesfrombrowser"] = cookies_from_browser
+    if cookiefile:
+        opts["cookiefile"] = cookiefile
     if _is_video_format(media_format):
         opts["format"] = "bestvideo+bestaudio/best"
         opts["merge_output_format"] = media_format

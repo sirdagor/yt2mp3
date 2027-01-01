@@ -111,6 +111,8 @@ TRANSLATIONS = {
         "workers_enable": "Use threads for playlists",
         "cookies_browser": "Cookies from browser:",
         "cookies_browser_enable": "Use cookies from browser",
+        "cookies_file": "Cookies file:",
+        "cookies_browse": "Browse…",
         "folder_label": "Destination folder",
         "folder_browse": "Browse…",
         "folder_open": "Open folder",
@@ -156,6 +158,8 @@ TRANSLATIONS = {
         "workers_enable": "Użyj wątków dla playlisty",
         "cookies_browser": "Ciasteczka z przeglądarki:",
         "cookies_browser_enable": "Użyj ciasteczek z przeglądarki",
+        "cookies_file": "Plik cookies.txt:",
+        "cookies_browse": "Przeglądaj…",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -229,6 +233,8 @@ TRANSLATIONS = {
         "workers_enable": "Usar hilos para listas de reproducción",
         "cookies_browser": "Cookies del navegador:",
         "cookies_browser_enable": "Usar cookies del navegador",
+        "cookies_file": "Archivo cookies.txt:",
+        "cookies_browse": "Examinar…",
         "retag": "Retaggear archivo existente",
         "history_tab": "Historial",
         "history_empty": "Sin historial de descargas",
@@ -303,6 +309,8 @@ TRANSLATIONS = {
         "workers_enable": "Użyj wątków dla playlisty",
         "cookies_browser": "Ciasteczka z przeglądarki:",
         "cookies_browser_enable": "Użyj ciasteczek z przeglądarki",
+        "cookies_file": "Plik cookies.txt:",
+        "cookies_browse": "Przeglądaj…",
         "retag": "Retaguj istniejący plik",
         "history_tab": "Historia",
         "history_empty": "Brak historii pobrań",
@@ -918,6 +926,25 @@ class Yt2Mp3Gui:
             style="Modern.TCombobox",
         )
         self.cookies_combo.pack(side="left")
+        ttk.Label(cookies_row, text=t("cookies_file", self.lang), style="Muted.TLabel").pack(
+            side="left", padx=(10, 4)
+        )
+        self.cookies_file_var = tk.StringVar(value=self.config.get("cookies_file", ""))
+        self.cookies_file_entry = ttk.Entry(
+            cookies_row,
+            textvariable=self.cookies_file_var,
+            width=30,
+            style="Modern.TEntry",
+            state="normal" if self.cookies_enabled_var.get() else "disabled",
+        )
+        self.cookies_file_entry.pack(side="left", padx=(0, 4))
+        self.cookies_browse_btn = ttk.Button(
+            cookies_row,
+            text=t("cookies_browse", self.lang),
+            command=self._browse_cookies_file,
+            state="normal" if self.cookies_enabled_var.get() else "disabled",
+        )
+        self.cookies_browse_btn.pack(side="left")
 
         # Metadata fields (behind checkbox)
         self.meta_enabled_var = tk.BooleanVar(
@@ -1369,6 +1396,18 @@ class Yt2Mp3Gui:
         """Toggles the cookies browser combobox on/off based on the checkbox."""
         state = "readonly" if self.cookies_enabled_var.get() else "disabled"
         self.cookies_combo.configure(state=state)
+        entry_state = "normal" if self.cookies_enabled_var.get() else "disabled"
+        self.cookies_file_entry.configure(state=entry_state)
+        self.cookies_browse_btn.configure(state=entry_state)
+
+    def _browse_cookies_file(self):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(
+            title="Wybierz plik cookies.txt",
+            filetypes=[("Cookies text file", "*.txt"), ("All files", "*.*")],
+        )
+        if path:
+            self.cookies_file_var.set(path)
 
     def _toggle_metadata(self):
         """Shows/hides the metadata fields based on the checkbox."""
@@ -1442,6 +1481,7 @@ class Yt2Mp3Gui:
                 "workers_enabled": self.workers_enabled_var.get(),
                 "cookies_enabled": self.cookies_enabled_var.get(),
                 "cookies_browser": self.cookies_browser_var.get(),
+                "cookies_file": self.cookies_file_var.get(),
                 "theme": self.theme_var.get(),
                 "lang": self.lang,
                 "proxy": self.proxy_var.get(),
@@ -1482,6 +1522,7 @@ class Yt2Mp3Gui:
                 "skip_existing": skip_existing,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
                 "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
+                "cookiefile": self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
             },
             daemon=True,
         )
@@ -1509,6 +1550,7 @@ class Yt2Mp3Gui:
                     retag=retag,
                     max_workers=self.workers_var.get(),
                     cookies_from_browser=self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
+                    cookiefile=self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
                 )
         except yt2mp3.DownloadCancelled:
             rc = 130
@@ -1592,6 +1634,7 @@ class Yt2Mp3Gui:
                 "retag": True,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
                 "cookies_from_browser": self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None,
+                "cookiefile": self.cookies_file_var.get() if self.cookies_enabled_var.get() else None,
             },
             daemon=True,
         )
