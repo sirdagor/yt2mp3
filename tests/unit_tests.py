@@ -16,7 +16,6 @@ import tempfile
 import threading
 import time
 import unittest
-import yt_dlp
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -66,6 +65,10 @@ class _FakeYTDLP:
         def extract_info(self, url, download=False):
             return None
 
+
+
+sys.modules["yt_dlp"] = _FakeYTDLP()
+sys.modules["yt_dlp.utils"] = _FakeYTDLPUtils()
 
 from yt2mp3 import (  # noqa: E402  (import after sys.modules stubbing)
     DownloadCancelled,
