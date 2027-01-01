@@ -1368,20 +1368,25 @@ class Yt2Mp3Gui:
             if is_reddit:
                 # Reddit przez podproces — wyizolowuje yt-dlp/ffmpeg w osobnym procesie,
                 # który po zakończeniu zwolni wszystkie uchwyty do plików (brak blokady na Windows).
-                python_exe = (
-                    sys.executable
-                    if getattr(sys, "frozen", False)
-                    else sys.executable
-                )
+                if getattr(sys, "frozen", False):
+                    # W .exe sys.executable wskazuje na samo yt2mp3_gui.exe — uruchomienie go
+                    # przez subprocess otworzyłoby drugie okno GUI zamiast CLI w tle.
+                    # Używamy systemowego python.exe.
+                    python_exe = r"C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
+                else:
+                    python_exe = sys.executable
                 cmd = [
                     python_exe,
                     "-m",
                     "yt2mp3",
                     "--format",
                     fmt,
+                    "--no-playlist",
                     "--out",
                     out,
                 ]
+                if cookies_from_browser:
+                    cmd += ["--cookies-from-browser", cookies_from_browser]
                 if cookiefile:
                     cmd += ["--cookies", cookiefile]
                 if user_agent_str:
