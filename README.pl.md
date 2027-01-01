@@ -189,7 +189,7 @@ Użytek osobisty. `yt-dlp`, `ffmpeg` i `spotdl` zachowują swoje własne licencj
 
 ## Testy
 
-Testy jednostkowe znajdują się w `tests/unit_tests.py` (**102 testy**) i pokrywają:
+Testy jednostkowe znajdują się w `tests/unit_tests.py` (**115 testy**) i pokrywają:
 
 - `time_to_seconds` — parsowanie MM:SS i HH:MM:SS
 - `safe_name` — znaki niedozwolone w Windows, obcinanie, pusty/None
@@ -211,10 +211,20 @@ Testy prywatności i bezpieczeństwa znajdują się w `tests/test_privacy.py` (*
 - Sanitizacja komunikatów błędów — zapytania w URL (np. `?token=secret`) są usuwane z logów
 - Walidacja URL — zablokowane schematy `file://`, `ftp://`, `javascript:`, `data:`, `about:`, `chrome://`, `edge://`; dozwolone tylko `http`/`https`
 
+Testy bezpieczeństwa znajdują się w `tests/test_security.py` (**34 testy**) i pokrywają:
+
+- SSRF: blokada localhost / prywatnych / link-local / multicast / niepublicznych IP (SEC-01, SEC-02)
+- Walidacja schematu URL: tylko `http`/`https`, blokada `http://` / `file://` / `data://` itp. (SEC-01, SEC-02)
+- Blokada przekierowań: brak auto-follow przy pobieraniu miniaturki (SEC-01, SEC-02)
+- Limity rozmiaru: limit strumienia miniaturki (SEC-01)
+- Walidacja URL manifestu i segmentów w nagrywaniu na żywo Twitch (SEC-02)
+- Przejście po ścieżce / symlink: bezpieczne pliki tymczasowe przez `mkstemp` + atomowe `os.replace` (SEC-03)
+- Redakcja sekretów: maskowanie `cookiefile` w logach `ydl_opts`, usuwanie zapytań z URL (SEC-04, SEC-05)
+
 Uruchomienie bez dostępu do sieci (`yt-dlp` jest zastępowane atrapą):
 
 ```powershell
-python -m unittest tests.unit_tests tests.test_privacy -v
+python -m unittest tests.unit_tests tests.test_privacy tests.test_security -v
 ```
 
 ## Budowanie samodzielnego `.exe`
@@ -253,16 +263,28 @@ Aplikacja nie wysyła żadnych danych o użytkowniku, informacji o urządzeniu a
 
 ### Sieć
 - Ruch sieciowy występuje tylko podczas pobierania mediów przez `yt-dlp` oraz podczas pobierania metadanych ze Spotify (strona utworu) lub strumieni HLS Twitcha.
-- Aplikacja nie wykonuje auto-update `yt-dlp` ani `spotdl` (`noupdate = True` w opcjach yt-dlp). Wersje zależności nie są zablokowane w pliku lock — użytkownik odpowiada za ich aktualizację.
+- Aplikacja nie wykonuje auto-update `yt-dlp` ani `spotdl` (`noupdate = True` w opcjach yt-dlp). Wersje zależności są zablokowane w pliku `requirements.lock`.
 - Opcjonalny plik `cookies.txt` oraz ciasteczka z przeglądarki są przekazywane bezpośrednio do `yt-dlp`/`spotdl` jako argumenty procesu. Nie są wysyłane nigdzie indziej.
+- Bezpieczeństwo sieci: zablokowane schematy `file://`, `ftp://`, `javascript:`, `data:` i inne niebezpieczne; dozwolone tylko `http`/`https`. Zablokowane adresy IP prywatne / pętli zwrotnej / link-local / multicast. Przekierowania nie są automatycznie podążane.
 
 ### Logi
 - Dziennik aplikacji może zawierać nazwę pliku ciasteczek (np. `cookies.txt`), nigdy pełnej ścieżki — tylko jeśli obsługa ciasteczek jest włączona. Zawartość pliku cookies nigdy nie jest logowana.
 - Komunikaty błędów mogą zawierać adres URL źródłowy. Nie udostępniaj dziennika aplikacji osobom trzecim, jeśli zawiera on wrażliwe adresy.
+- Zapytania w URL (np. `?token=secret`) są usuwane z logów i komunikatów błędów.
 
 ### Pliki lokalne
 - Historia pobrań (`downloads.json`) jest przechowywana lokalnie w katalogu danych aplikacji. Nie jest wysyłana poza urządzenie.
-- Tymczasowe pliki pobierania i okładek zapisywane są w katalogu tymczasowym systemu i usuwane po zakończeniu.
+- Tymczasowe pliki pobierania i okładek zapisywane są w katalogu tymczasowym systemu (unikalne nazwy przez `mkstemp`) i usuwane po zakończeniu. Pliki tymczasowe są atomowo przenoszone do miejsca docelowego przez `os.replace` po sprawdzeniu, że cel nie jest symlinkiem.
+
+### Hartowanie bezpieczeństwa (SEC-01 .. SEC-08)
+- **SEC-01**: `download_thumbnail()` wymaga `https://`, blokuje adresy IP prywatnych, brak przekierowań, limit 2 MB strumienia.
+- **SEC-02**: `record_twitch_live_no_ads()` waliduje schemat/host/IP adresu manifestu, waliduje każdy adres URL segmentu po `urljoin()`, limity rozmiaru manifestu i segmentów, brak przekierowań.
+- **SEC-03**: Bezpieczne pliki tymczasowe przez `mkstemp` + `O_EXCL`, odrzucanie symlinków, atomowe `os.replace`, sprzątanie w `finally`.
+- **SEC-04**: Centralna funkcja `sanitize_url()` używana w historii pobrań, logach GUI i eksporcie CSV. `redact_error_message()` usuwa tokeny/identyfikatory sesji z komunikatów błędów.
+- **SEC-05**: `cookiefile` maskowane w logach `ydl_opts` (tylko nazwa pliku / `<brak>`).
+- **SEC-06**: `find_ffmpeg()` nie skanuje już katalogu agenta Hermes; nadpisanie przez `YT2MP3_FFMPEG`; konfiguracja budowania używa ścieżek względnych.
+- **SEC-07**: `requirements.lock` z zablokowanymi wersjami (`yt-dlp==2026.12.12`, `browser-cookie3==0.20.1`, `pycryptodomex==3.24.2`).
+- **SEC-08**: `tests/test_security.py` (34 testy) couvrant blokadę SSRF, blokadę przekierowań, walidację miniaturki, redakcję sekretów, bezpieczne pliki tymczasowe, odrzucanie symlinków. `pip-audit` + SBOM w CI.
 
 ## Języki
 

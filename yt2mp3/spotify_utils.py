@@ -152,7 +152,7 @@ def _format_download_error(url, err):
     session tokens or other sensitive parameters in logs/GUI.
     """
     msg = str(err)
-    # Usuń query string z URL-i w komunikacie błędu (prywatność: brak tokenów w logach).
+    # Remove query string from URLs in error messages (privacy: no tokens in logs).
     import re as _re
     msg = _re.sub(
         r"([a-zA-Z][a-zA-Z0-9+.-]*://[^?\s'\"<>]*)\?[^\s'\"<>]*",

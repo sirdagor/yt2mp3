@@ -54,8 +54,8 @@ def _build_ydl_opts(outtmpl, media_format="mp3", ffmpeg_path=None, embed_thumbna
         opts["proxy"] = proxy
     if user_agent:
         opts["http_headers"] = {"User-Agent": user_agent}
-    # Blokada auto-update yt-dlp — aplikacja nie nawiązuje połączeń sieciowych
-    # poza pobieraniem mediów i metadanymi.
+    # Block auto-update of yt-dlp — app does not make network connections
+    # other than fetching media and metadata.
     opts["noupdate"] = True
     if cookies_from_browser:
         opts["cookiesfrombrowser"] = (cookies_from_browser,)

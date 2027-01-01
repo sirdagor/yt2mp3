@@ -87,7 +87,7 @@ LIGHT_PALETTE = {
 }
 
 # ── GUI translations (en / es / pl) ──
-# Tłumaczenia ładowane z zewnętrznego pliku JSON (łatwiejsze tłumaczenie bez edycji kodu)
+# Translations loaded from external JSON file (easier translation without code edits)
 import json as _json
 import os as _os
 
@@ -512,7 +512,7 @@ class Yt2Mp3Gui:
         self.badge_label = ttk.Label(header, textvariable=self.badge_var, style="Badge.TLabel")
         self.badge_label.pack(side="right", anchor="n")
 
-        # Język z flagą — u góry, obok trybu ciemnego/jasnego
+        # Language flag — top right, next to dark/light mode toggle
         self.lang_btn = ttk.Button(
             header,
             text=f"{SUPPORTED_LANGS[self.lang]['flag']} {SUPPORTED_LANGS[self.lang]['name']}",
@@ -717,7 +717,7 @@ class Yt2Mp3Gui:
         )
         self.cookies_combo.pack(side="left")
 
-        # Plik cookies.txt — osobny wiersz, łatwy do kliknięcia "Przeglądaj…"
+        # Cookies.txt file — separate row, easy to click "Browse…"
         cookies_file_row = ttk.Frame(url_inner, style="CardInner.TFrame")
         cookies_file_row.pack(fill="x", pady=(4, 0))
         self.cookies_file_label = ttk.Label(
@@ -819,7 +819,7 @@ class Yt2Mp3Gui:
         )
         self.theme_btn.pack(side="right", padx=(0, 6))
 
-        # Język jest obsługiwany przez przycisk w nagłówku (patrz powyżej)
+        # Language is handled by button in header (see above)
 
         ttk.Button(action_row, text=t("btn_clear_logs", self.lang), style="Secondary.TButton", command=self._clear_log).pack(
             side="right", padx=(0, 8)
@@ -979,7 +979,7 @@ class Yt2Mp3Gui:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
-        # Przy czyszczeniu logu kasujemy też ukryte uwagi techniczne
+        # Clearing log also removes hidden technical warnings
         self.hidden_technical_warnings = []
         self.technical_warnings_shown = False
 
@@ -988,10 +988,10 @@ class Yt2Mp3Gui:
         if not self.hidden_technical_warnings:
             return
         if self.technical_warnings_shown:
-            # Zwijamy: usuwamy rozwinięte linie, zostawiamy jedną zwięzłą
+            # Collapse: remove expanded lines, keep one concise
             self.log.configure(state="normal")
-            # Znajdź i usuń wszystkie linie z tagiem "technical_detail"
-            # (proste podejście: wyczyść i odbuduj log z zachowaniem nie-technicznych linii)
+            # Find and remove all lines with tag "technical_detail"
+            # (simple approach: clear and rebuild log keeping non-technical lines)
             content = self.log.get("1.0", "end").splitlines()
             self.log.delete("1.0", "end")
             for line in content:
@@ -1001,7 +1001,7 @@ class Yt2Mp3Gui:
             self.technical_warnings_shown = False
             self._log(f"⚠️ Ukryte uwagi techniczne ({len(self.hidden_technical_warnings)}) — kliknij, aby rozwinąć", tag="technical")
         else:
-            # Rozwijamy: wstawiamy szczegóły po ostatniej linii
+            # Expand: insert details after last line
             self.log.configure(state="normal")
             self.log.insert("end", "\n--- Szczegóły uwag technicznych ---\n", "technical")
             for i, w in enumerate(self.hidden_technical_warnings, 1):
@@ -1077,7 +1077,7 @@ class Yt2Mp3Gui:
             total = item["total"]
             self.total_items = total
             self.completed_items.add(idx)
-            # Postęp tylko w przód: liczba unikalnych elementów, które começaram się pobierać
+            # Progress only forward: number of unique items that started downloading
             done = len(self.completed_items)
             pct = (done / max(1, total)) * 100.0
             self.current_item = idx
@@ -1133,8 +1133,8 @@ class Yt2Mp3Gui:
             )
             return
 
-        # Ukryte uwagi techniczne (deno / EJS challenge solver) — nie zaśmiecają logu,
-        # trafiają do zwijanej listy którą można rozwinąć przyciskiem obok logów.
+        # Hidden technical warnings (deno / EJS challenge solver) — do not clutter log,
+        # land in collapsible list that can be expanded with button next to logs.
         if line.startswith("UWAGA:") and any(
             k in line for k in ("Remote component challenge solver", "challenge solving failed", "EJS")
         ):
@@ -1153,7 +1153,7 @@ class Yt2Mp3Gui:
         elif line.startswith("[download] Zakończono"):
             if self.total_items and self.completed_items:
                 # W trybie playlisty pasek jest sterowany liniami [item] N/M,
-                # nie przeskakuj do 100% przy pierwszym zakończonym pliku.
+                # do not jump to 100% on first finished file.
                 done = len(self.completed_items)
                 pct = (done / max(1, self.total_items)) * 100.0
                 self.progress["value"] = pct
@@ -1167,7 +1167,7 @@ class Yt2Mp3Gui:
                 self.progress["value"] = 100.0
                 self.status_var.set("Konwersja do MP3 (ffmpeg)…")
         elif "@url:" in line and ("DuckDuckGo" in line or "Context Warnings" in line):
-            # DuckDuckGo / kontekstowe ostrzeżenia — nie błędy, nie zaśmiecają logu.
+            # DuckDuckGo / context warnings — not errors, do not clutter log.
             return
         else:
             self._log(line)
@@ -1302,8 +1302,8 @@ class Yt2Mp3Gui:
                 norm="tak" if normalize else "nie",
             )
         )
-        # Priorytet: plik cookies.txt wygrywa z przeglądarką — nie przekazujemy obu naraz.
-        # cookiefile zależy tylko od czy ścieżka jest niepusta i plik istnieje (nie od checkboxa przeglądarki).
+        # Priority: cookies.txt file wins over browser — do not pass both at once.
+        # cookiefile depends only on whether path is non-empty and file exists (not on browser checkbox).
         _cookies_file = self.cookies_file_var.get()
         _cookiefile = (
             _cookies_file
@@ -1316,8 +1316,8 @@ class Yt2Mp3Gui:
             else (self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None)
         )
 
-        # Log źródła ciasteczek i User-Agenta w dzienniku (jak w outputcie CLI)
-        # Logujemy tylko nazwę pliku, nie pełną ścieżkę (prywatność).
+        # Log cookie source and User-Agent in journal (same as CLI output)
+        # We log only file name, not full path (privacy).
         if _cookiefile:
             self._log(f"Ciasteczka: plik {Path(_cookiefile).name}")
         elif _cookies_from_browser:
@@ -1368,11 +1368,11 @@ class Yt2Mp3Gui:
         try:
             if is_reddit:
                 # Reddit przez podproces — wyizolowuje yt-dlp/ffmpeg w osobnym procesie,
-                # który po zakończeniu zwolni wszystkie uchwyty do plików (brak blokady na Windows).
+                # which after completion will release all file handles (no lock on Windows).
                 if getattr(sys, "frozen", False):
                     # W .exe sys.executable wskazuje na samo yt2mp3_gui.exe — uruchomienie go
-                    # przez subprocess otworzyłoby drugie okno GUI zamiast CLI w tle.
-                    # Używamy systemowego python.exe.
+                    # running subprocess would open second GUI window instead of CLI in background.
+                    # We use system python.exe.
                     python_exe = r"C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
                 else:
                     python_exe = sys.executable
@@ -1413,7 +1413,7 @@ class Yt2Mp3Gui:
                             proc.terminate()
                             break
                     proc.wait()
-                    proc.stdout.close()  # zamknij pipe — bez tego na Windows proces może zostać zombie
+                    proc.stdout.close()  # close pipe — without this on Windows process may become zombie
                     rc = proc.returncode or 0
                 except Exception as e:  # noqa: BLE001
                     self.root.after(0, self._log, f"WYJĄTEK: {e}")

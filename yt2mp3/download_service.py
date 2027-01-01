@@ -68,7 +68,7 @@ from yt2mp3.yt_dlp_utils import (
 )
 from yt2mp3.security import sanitize_url, redact_error_message
 
-# Import z powrotem z __init__.py (cykliczny import OK — odwołania tylko w ciałach funkcji)
+# Import back from __init__.py (cyclic import OK — references only in function bodies)
 from yt2mp3 import (
     DownloadCancelled,
     JobContext,
@@ -280,7 +280,7 @@ def _download_playlist_entry(
     with _YDL(opts) as ydl:
         ydl.download([entry_url])
 
-    # Znajdź pobrany plik po unikalnym prefiksie indeksu (bez kolizji między wątkami)
+    # Find downloaded file by unique index prefix (no collision between threads)
     prefix = f"{idx + 1:02d} - "
     matching = sorted(
         [p for p in playlist_dir.iterdir() if p.name.startswith(prefix) and p.is_file()],
@@ -349,7 +349,7 @@ def _handle_playlist_sequential(
     with _YDL(opts) as ydl:
         ydl.download([url])
 
-    # Osadź metadane per utwór
+    # Embed metadata per track
     playlist_files = sorted(playlist_dir.glob(f"*.{media_format}"), key=lambda p: p.stat().st_mtime)
     for idx, mp3_file in enumerate(playlist_files):
         entry = entries[idx] if idx < len(entries) else {}
@@ -444,7 +444,7 @@ def _handle_playlist_parallel(
             except TimeoutError:
                 print(f"UWAGA: Utwór {idx + 1}/{total} przekroczył limit czasu (1 min).", flush=True)
             except Exception as e:
-                # Jeden błąd utworu nie przerywa całej playlisty
+                # One track error does not interrupt the whole playlist
                 print(f"UWAGA: Błąd utworu {idx + 1}/{total}: {e}", flush=True)
 
 
@@ -556,11 +556,11 @@ def handle_single_video(url, info, out_root, ffmpeg_path=None, media_format="mp3
         opts["postprocessor_hooks"] = [lambda d: postprocessor_hook(d, job_context=ctx)]
         with _YDL(opts) as ydl:
             ydl.download([url])
-        # Rozdziały mają już własne tytuły w nazwach plików – osadź je też w tagach ID3
+        # Chapters already have their own titles in file names — embed them also in ID3 tags
         chapter_files = sorted(movie_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
         for idx, chap_file in enumerate(chapter_files, 1):
             chap_title = chap_file.stem
-            # Usuń wiodący numer "01 - " z nazwy pliku, jeśli vorhanden
+            # Remove leading "01 - " number from file name, if present
             chap_title_clean = re.sub(r"^\d+\s*[-–]\s*", "", chap_title).strip()
             chap_metadata = dict(metadata or {})
             chap_metadata["title"] = chap_title_clean
@@ -742,8 +742,8 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
                 "Obsługa ciasteczek z przeglądarki wymaga pakietu browser-cookie3.\n"
                 "Zainstaluj go poleceniem: pip install browser-cookie3"
             )
-        # Walidacja URL PRZED jakimkolwiek dostępem do sieci lub systemu (ffmpeg, cookies).
-        # Blokuje file://, ftp://, javascript:, data: i inne niebezpieczne schematy.
+        # URL validation BEFORE any access to network or system (ffmpeg, cookies).
+        # Blocks file://, ftp://, javascript:, data: and other unsafe schemes.
         url = (url or "").strip()
         if not url:
             die("Nie podano URL.")
@@ -816,10 +816,10 @@ def run_download(url, out_dir=None, playlist_mode="auto", media_format="mp3", ca
             handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             return
 
-        # Zawsze noplaylist=True w extract_info, żeby nie wywoływać blokady IP
-        # na serwisach takich jak Reddit dla pojedynczych wpisów. Decyzja czy
-        # to playlista czy pojedynczy wpis podejmowana jest po extract_info na
-        # podstawie _type / entries w info.
+        # Always noplaylist=True in extract_info to avoid triggering IP block
+        # on services such as Reddit for single entries. Decision whether
+        # this is playlist or single video is made after extract_info based
+        # on _type / entries in info.
         noplaylist = True
 
         print(f"Analizuję URL: {url}", flush=True)

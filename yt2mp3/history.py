@@ -64,7 +64,7 @@ def resolve_user_agent_value(stored_value):
     None or empty string means rotation."""
     if stored_value is None or stored_value == "":
         return None
-    # Sprawdź czy to opis z listy
+    # Check if this is a description from the list
     ua = get_user_agent_for_label(stored_value)
     return ua
 

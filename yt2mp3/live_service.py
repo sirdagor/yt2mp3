@@ -23,7 +23,7 @@ from yt2mp3.yt_dlp_utils import _is_video_format, _is_audio_format
 from yt2mp3.metadata import safe_name
 from yt2mp3.download_service import parse_m3u8_segments, _unique_output_path
 
-# Import z powrotem z __init__.py (cykliczny import OK — odwołania tylko w ciałach funkcji)
+# Import back from __init__.py (cyclic import OK — references only in function bodies)
 from yt2mp3 import (
     DownloadCancelled,
     _is_cancelled,

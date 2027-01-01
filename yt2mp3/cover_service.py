@@ -12,7 +12,7 @@ from pathlib import Path
 from yt2mp3.metadata import build_metadata_args, safe_name
 from yt2mp3.ffmpeg_utils import _no_window_kwargs
 
-# Import z powrotem z __init__.py (cykliczny import OK — odwołania tylko w ciałach funkcji)
+# Import back from __init__.py (cyclic import OK — references only in function bodies)
 from yt2mp3 import die, _check_cancelled
 
 
@@ -257,7 +257,7 @@ def cut_with_ffmpeg(full_path, segments, out_dir, ffmpeg_path=None, cover_path=N
         ]
         if normalize:
             cmd += ["-af", "loudnorm=I=-16:LRA=11:TP=-1.5"]
-        # Każdy rozdział dostaje własny tytuł w tagach ID3
+        # Each chapter gets its own title in ID3 tags
         segment_metadata = dict(metadata or {})
         segment_metadata["title"] = title
         cmd += build_metadata_args(segment_metadata)

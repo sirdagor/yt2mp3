@@ -189,7 +189,7 @@ Personal use. yt-dlp, ffmpeg, and spotdl retain their own licenses.
 
 ## Tests
 
-Unit tests live in `tests/unit_tests.py` (**102 tests**) and cover:
+Unit tests live in `tests/unit_tests.py` (**115 tests**) and cover:
 
 - `time_to_seconds` — MM:SS and HH:MM:SS parsing
 - `safe_name` — Windows-invalid characters, truncation, empty/None
@@ -211,10 +211,20 @@ Privacy & security tests live in `tests/test_privacy.py` (**18 tests**) and cove
 - Error message sanitization — query strings (e.g. `?token=secret`) are stripped from URLs in logs
 - URL validation — `file://`, `ftp://`, `javascript:`, `data:`, `about:`, `chrome://`, `edge://` schemes are blocked; only `http`/`https` allowed
 
+Security tests live in `tests/test_security.py` (**34 tests**) and cover:
+
+- SSRF: block localhost / private / link-local / multicast / non-public IP (SEC-01, SEC-02)
+- URL scheme validation: only `http`/`https`, reject `http://` / `file://` / `data://` etc. (SEC-01, SEC-02)
+- Redirect blocking: no auto-follow on thumbnail download (SEC-01, SEC-02)
+- Size caps: thumbnail stream limit (SEC-01)
+- URL validation for manifest & segments in Twitch live recording (SEC-02)
+- Path traversal / symlink: secure temp file creation via `mkstemp` + atomic `os.replace` (SEC-03)
+- Secret redaction: `cookiefile` masking in `ydl_opts` logs, URL query stripping (SEC-04, SEC-05)
+
 Run them without network access (`yt-dlp` is stubbed):
 
 ```powershell
-python -m unittest tests.unit_tests tests.test_privacy -v
+python -m unittest tests.unit_tests tests.test_privacy tests.test_security -v
 ```
 
 ## Building a standalone `.exe`
@@ -253,16 +263,28 @@ The application does not send any user data, device information, or download his
 
 ### Network
 - Network traffic occurs only when downloading media via `yt-dlp` and when fetching metadata from Spotify (track page) or streaming Twitch HLS segments.
-- The application does not auto-update `yt-dlp` or `spotdl` (`noupdate = True` in yt-dlp options). Dependency versions are not locked in a lockfile — users are responsible for keeping them updated.
+- The application does not auto-update `yt-dlp` or `spotdl` (`noupdate = True` in yt-dlp options). Dependency versions are locked in `requirements.lock`.
 - Optional `cookies.txt` and browser cookies are passed directly to `yt-dlp`/`spotdl` as process arguments. They are not sent anywhere else.
+- Network security: `file://`, `ftp://`, `javascript:`, `data:` and other dangerous schemes are blocked; only `http`/`https` allowed. Private / loopback / link-local / multicast IP addresses are blocked. Redirects are not auto-followed.
 
 ### Logs
 - The application log may contain the cookie *file name* (e.g. `cookies.txt`), never the full path — only if cookie usage is enabled. Cookie contents are never logged.
 - Error messages may contain the source URL. Do not share application logs with third parties if they contain sensitive addresses.
+- URL query strings (e.g. `?token=secret`) are stripped from URLs in logs/error messages.
 
 ### Local files
 - Download history (`downloads.json`) is stored locally in the application data directory. It is never sent outside the device.
-- Temporary download and cover files are written to the system temp directory and deleted after use.
+- Temporary download and cover files are written to the system temp directory (unique names via `mkstemp`) and deleted after use. Temp files are atomically moved into place via `os.replace` after verifying the target is not a symlink.
+
+### Security hardening (SEC-01 .. SEC-08)
+- **SEC-01**: `download_thumbnail()` requires `https://`, blocks private IP schemes, no redirects, 2 MB stream size cap.
+- **SEC-02**: `record_twitch_live_no_ads()` validates manifest URL scheme/host/IP, validates each segment URL after `urljoin()`, size limits on manifest and segments, no redirects.
+- **SEC-03**: Secure temp files via `mkstemp` + `O_EXCL`, symlink refusal, atomic `os.replace`, cleanup in `finally`.
+- **SEC-04**: Central `sanitize_url()` helper used in download history, GUI logs, and CSV export. `redact_error_message()` strips tokens/session IDs from error messages.
+- **SEC-05**: `cookiefile` masked in `ydl_opts` logs (basename only / `<brak>`).
+- **SEC-06**: `find_ffmpeg()` no longer scans Hermes agent directory; `YT2MP3_FFMPEG` env override; build config uses relative paths.
+- **SEC-07**: `requirements.lock` with pinned versions (`yt-dlp==2026.12.12`, `browser-cookie3==0.20.1`, `pycryptodomex==3.24.2`).
+- **SEC-08**: `tests/test_security.py` (34 tests) covering SSRF, redirect blocking, thumbnail validation, secret redaction, secure temp files, symlink refusal. `pip-audit` + SBOM in CI.
 
 ## Languages
 

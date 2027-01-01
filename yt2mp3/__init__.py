@@ -63,7 +63,7 @@ def die(msg, code=1):
     sys.exit(code)
 
 
-# Tłumaczenia błędów z zewnętrznego pliku JSON (nie na sztywno w kodzie)
+# Error translations loaded from external JSON file (not hardcoded in code)
 import json as _json
 import os as _os
 
@@ -324,8 +324,8 @@ from yt2mp3.history import (  # noqa: E402
     resolve_user_agent_value,
 )
 
-# HISTORY_FILE zdefiniowane tutaj (nie w history_repository) aby patch("yt2mp3.HISTORY_FILE")
-# w testach działał poprawnie z append_history/load_history z history_repository.
+# HISTORY_FILE defined here (not in history_repository) so patch("yt2mp3.HISTORY_FILE")
+# works in tests with append_history/load_history from history_repository.
 _HISTORY_ENV = os.environ.get("YT2MP3_HISTORY_FILE")
 HISTORY_FILE = Path(_HISTORY_ENV) if _HISTORY_ENV else DEFAULT_OUT / "downloads.json"
 from yt2mp3.history_repository import (  # noqa: E402
@@ -390,7 +390,7 @@ _current_playlist_total = None
 _last_item_reported = None
 _last_progress = {}
 
-# ── Locki dla bezpieczeństwa wątków (równoległe pobieranie playlist) ──
+# ── Thread locks for safety (parallel playlist downloads) ──
 _PROGRESS_LOCK = threading.Lock()
 
 
