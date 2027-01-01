@@ -803,11 +803,13 @@ class TestEmbedMetadataOnly(unittest.TestCase):
     @patch("yt2mp3.subprocess.run")
     def test_embed_metadata_calls_ffmpeg(self, mock_run):
         from pathlib import Path
+        import tempfile
 
-        mp3_path = Path("/tmp/test.mp3")
-        meta = {"title": "Tytuł", "artist": "Artysta"}
-        mock_run.return_value.returncode = 0
-        embed_metadata_only(mp3_path, meta, ffmpeg_path="/usr/bin/ffmpeg")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mp3_path = Path(tmpdir) / "test.mp3"
+            meta = {"title": "Tytuł", "artist": "Artysta"}
+            mock_run.return_value.returncode = 0
+            embed_metadata_only(mp3_path, meta, ffmpeg_path="/usr/bin/ffmpeg")
 
         mock_run.assert_called_once()
         cmd = mock_run.call_args[0][0]
