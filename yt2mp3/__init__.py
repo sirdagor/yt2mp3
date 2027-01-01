@@ -1458,14 +1458,11 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
             handle_spotify(url, out_root, ffmpeg_path, media_format=media_format, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             return
 
-        noplaylist = playlist_mode == "single"
-        if playlist_mode == "auto" and is_youtube_mix_with_video(url):
-            noplaylist = True
-            print(
-                "UWAGA: Wykryto automatyczny Mix YouTube (list=RD...). "
-                "Pobieram tylko wskazany utwór (użyj --playlist, aby pobrać cały Mix).",
-                flush=True,
-            )
+        # Zawsze noplaylist=True w extract_info, żeby nie wywoływać blokady IP
+        # na serwisach takich jak Reddit dla pojedynczych wpisów. Decyzja czy
+        # to playlista czy pojedynczy wpis podejmowana jest po extract_info na
+        # podstawie _type / entries w info.
+        noplaylist = True
 
         print(f"Analizuję URL: {url}", flush=True)
         ydl_info_opts = {
@@ -1521,7 +1518,7 @@ def run_download(url, out_dir=DEFAULT_OUT, playlist_mode="auto", media_format="m
                     "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
                 })
                 return
-            if not noplaylist and (info.get("_type") == "playlist" or info.get("entries")):
+            if info.get("_type") == "playlist" or info.get("entries"):
                 handle_playlist(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, max_workers=max_workers, cancel_event=cancel_event, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
             else:
                 handle_single_video(url, info, out_root, ffmpeg_path, media_format=media_format, embed_thumbnail=embed_thumbnail, normalize=normalize, metadata=metadata, proxy=proxy, user_agent=user_agent, cookies_from_browser=cookies_from_browser, cookiefile=cookiefile)
