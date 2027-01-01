@@ -110,6 +110,7 @@ from tests.test_privacy import (  # noqa: E402
     TestNoAutoUpdate,
     TestCookieLogSanitization,
     TestErrorMessageSanitization,
+    TestUrlValidation,
 )
 
 
@@ -371,8 +372,8 @@ class TestPlaylistAndChaptersFlow(unittest.TestCase):
         self.assertTrue(opts["noplaylist"])
         mock_ydl_instance.download.assert_called_once()
 
-    @patch("yt2mp3.cut_with_ffmpeg")
-    @patch("yt2mp3.download_single_audio")
+    @patch("yt2mp3.download_service.cut_with_ffmpeg")
+    @patch("yt2mp3.download_service.download_single_audio")
     def test_handle_single_video_with_description_timestamps(self, mock_dl, mock_cut):
         from yt2mp3 import handle_single_video
 
@@ -900,7 +901,7 @@ class TestDuplicateDetection(unittest.TestCase):
 
 
 class TestRetagFile(unittest.TestCase):
-    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.cover_service.embed_metadata_only")
     def test_retag_file_basic(self, mock_embed):
         from pathlib import Path
         import tempfile
@@ -911,7 +912,7 @@ class TestRetagFile(unittest.TestCase):
             retag_file(f, meta, ffmpeg_path="ffmpeg")
             mock_embed.assert_called_once()
 
-    @patch("yt2mp3.embed_metadata_only")
+    @patch("yt2mp3.cover_service.embed_metadata_only")
     def test_retag_file_not_found(self, mock_embed):
         self.assertRaises(FileNotFoundError, retag_file, Path("/nonexistent.mp3"), {}, ffmpeg_path="ffmpeg")
 

@@ -2,8 +2,8 @@
 
 
 a = Analysis(
-    ['C:/AI/mp3/yt2mp3_gui.py'],
-    pathex=[],
+    ['yt2mp3_gui.py'],
+    pathex=['C:/AI/mp3'],
     binaries=[],
     datas=[],
     hiddenimports=[],

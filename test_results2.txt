@@ -1,0 +1,107 @@
+[meta] Osadzono metadane w b.mp3
+[meta] Osadzono metadane w a.mp3
+[ydl_opts] {'outtmpl': 'Y:/downloads/%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599BFE900>, 'progress_hooks': [], 'postprocessor_hooks': [], 'http_headers': {'User-Agent': 'Mozilla/5.0 Firefox/121.0'}, 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'Y:/downloads/%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599C5B610>, 'progress_hooks': [], 'postprocessor_hooks': [], 'http_headers': {'User-Agent': 'Mozilla/5.0 Firefox/121.0'}, 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestvideo+bestaudio/best', 'merge_output_format': 'mp4'}
+[item] 1/3  01 - Intro.mp3
+[item] 2/3  02 - Utwor 1.mp3
+[item] 3/3  03 - Utwor 2.mp3
+[ydl_opts] {'outtmpl': '\\tmp\\out\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599C5B610>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+Gotowe: pojedynczy plik MP3 zapisano w \tmp\out
+[item] 1/2  01 - Intro.mp3
+[item] 2/2  02 - Utwor.mp3
+Wykryto playlistę: Wideo Lista (2 pozycji)
+[ydl_opts] {'outtmpl': '\\tmp\\out\\Wideo Lista\\%(playlist_index)02d - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021596C87A80>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestvideo+bestaudio/best', 'merge_output_format': 'mp4'}
+Gotowe: playlista zapisana do \tmp\out\Wideo Lista
+[ydl_opts] {'outtmpl': '\\tmp\\out\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A03CFC0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestvideo+bestaudio/best', 'merge_output_format': 'mp4'}
+Gotowe: pojedynczy plik MP4 zapisano w \tmp\out
+Analizuję URL: https://youtube.com/watch?v=vid0
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A02CCB0>, 'noplaylist': True}
+Źródło: youtube | https://youtube.com/watch?v=vid0
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpsm0e1b9v\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021596C339B0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}], 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+Gotowe: pojedynczy plik MP3 zapisano w C:\Users\sirda\AppData\Local\Temp\tmpsm0e1b9v
+[meta] Osadzono metadane w Test Video.mp3
+Analizuję URL: https://youtube.com/watch?v=vid1
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021596D18050>, 'noplaylist': True}
+Źródło: youtube | https://youtube.com/watch?v=vid1
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpsm0e1b9v\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021596C8E550>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}], 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+Gotowe: pojedynczy plik MP3 zapisano w C:\Users\sirda\AppData\Local\Temp\tmpsm0e1b9v
+[meta] Osadzono metadane w Test Video.mp3
+Analizuję URL: https://youtube.com/watch?v=vid2
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599FF0150>, 'noplaylist': True}
+Źródło: youtube | https://youtube.com/watch?v=vid2
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpsm0e1b9v\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599A5BE30>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}], 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+Gotowe: pojedynczy plik MP3 zapisano w C:\Users\sirda\AppData\Local\Temp\tmpsm0e1b9v
+[meta] Osadzono metadane w Test Video.mp3
+Analizuję URL: https://youtube.com/playlist?list=PL999
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A06C230>, 'noplaylist': True}
+Źródło: nieznane | https://youtube.com/playlist?list=PL999
+Wykryto playlistę: Moja Testowa Playlista (2 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpb76l_v5k\\Moja Testowa Playlista\\%(playlist_index)02d - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599C53BD0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}], 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+UWAGA: Nie udało się osadzić metadanych w 01 - unknown.mp3: Command '['C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE', '-y', '-hide_banner', '-loglevel', 'error', '-i', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpb76l_v5k\\Moja Testowa Playlista\\01 - unknown.mp3', '-c', 'copy', '-metadata', 'title=Piosenka A', '-metadata', 'track=1', '-id3v2_version', '3', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\01 - unknown_meta.mp3']' returned non-zero exit status 3199971767.
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmpb76l_v5k\Moja Testowa Playlista
+Analizuję URL: https://www.reddit.com/r/WarDogs/s/AVGueNSbhV
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A050050>, 'noplaylist': True, 'cookiefile': 'Y:/cookies.txt'}
+Źródło: Reddit | https://www.reddit.com/r/WarDogs/s/AVGueNSbhV
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpdnmne5v2\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A0141F0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestvideo+bestaudio/best', 'merge_output_format': 'mp4', 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+Gotowe: pojedynczy plik MP4 zapisano w C:\Users\sirda\AppData\Local\Temp\tmpdnmne5v2
+Analizuję URL: https://www.youtube.com/watch?v=abc123
+[ydl_opts] {'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599C35D90>, 'noplaylist': True}
+Źródło: youtube | https://www.youtube.com/watch?v=abc123
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmphujzzqq6\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599C35610>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}], 'ffmpeg_location': 'C:\\Users\\sirda\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE'}
+Gotowe: pojedynczy plik MP3 zapisano w C:\Users\sirda\AppData\Local\Temp\tmphujzzqq6
+[meta] Osadzono metadane w Test Video.mp3
+[ydl_opts] {'outtmpl': '/tmp/%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A0294F0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'http_headers': {'User-Agent': 'Mozilla/5.0 Firefox/121.0'}, 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+Wykryto playlistę: Moja Playlista (2 pozycji)
+[ydl_opts] {'outtmpl': '\\tmp\\out\\Moja Playlista\\%(playlist_index)02d - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x00000215963CC260>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+Gotowe: playlista zapisana do \tmp\out\Moja Playlista
+[ydl_opts] {'outtmpl': '\\tmp\\out\\Album z rozdziałami\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A001130>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+Gotowe: rozdziały zapisano do \tmp\out\Album z rozdziałami
+[item] 1/2  01 - Intro.mp3
+Wykryto playlistę: Test Playlista (2 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpq9bekmwd\\Test Playlista\\01 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A311D00>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpq9bekmwd\\Test Playlista\\02 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A375750>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+UWAGA: Nie udało się osadzić metadanych w 02 - Utwor 2.mp3: Command '['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpq9bekmwd\\Test Playlista\\02 - Utwor 2.mp3', '-c', 'copy', '-metadata', 'title=Utwor 2', '-metadata', 'album=playlist', '-metadata', 'track=2', '-id3v2_version', '3', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\02 - Utwor 2_meta.mp3']' returned non-zero exit status 3199971767.
+UWAGA: Nie udało się osadzić metadanych w 01 - Utwor 1.mp3: Command '['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpq9bekmwd\\Test Playlista\\01 - Utwor 1.mp3', '-c', 'copy', '-metadata', 'title=Utwor 1', '-metadata', 'album=playlist', '-metadata', 'track=1', '-id3v2_version', '3', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\01 - Utwor 1_meta.mp3']' returned non-zero exit status 3199971767.
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmpq9bekmwd\Test Playlista
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmp7xxvxvl8\\%(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A0694D0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'cookiefile': 'Y:/cookies.txt', 'format': 'bestvideo+bestaudio/best', 'merge_output_format': 'mp4'}
+Gotowe: pojedynczy plik MP4 zapisano w C:\Users\sirda\AppData\Local\Temp\tmp7xxvxvl8
+Wykryto playlistę: Test Playlista (3 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpqly_pgsy\\Test Playlista\\01 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x0000021599FEEC10>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpqly_pgsy\\Test Playlista\\02 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3710F0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpqly_pgsy\\Test Playlista\\03 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3BD490>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[meta] Osadzono metadane w 01 - Utwor 1.mp3
+[meta] Osadzono metadane w 02 - Utwor 2.mp3
+[meta] Osadzono metadane w 03 - Utwor 3.mp3
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmpqly_pgsy\Test Playlista
+Wykryto playlistę: Test Playlista (3 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpt1riisdj\\Test Playlista\\01 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3BF530>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpt1riisdj\\Test Playlista\\02 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3902D0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpt1riisdj\\Test Playlista\\03 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A390F50>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+UWAGA: Błąd utworu 2/3: Błąd sieci
+[meta] Osadzono metadane w 01 - Utwor 1.mp3
+[meta] Osadzono metadane w 03 - Utwor 3.mp3
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmpt1riisdj\Test Playlista
+Wykryto playlistę: Test Playlista (3 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmps6tjhsqv\\Test Playlista\\01 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A391860>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmps6tjhsqv\\Test Playlista\\02 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A022BC0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmps6tjhsqv\\Test Playlista\\03 - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A35FF70>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+UWAGA: Nie znaleziono pobranego pliku dla utworu 1/3
+UWAGA: Nie znaleziono pobranego pliku dla utworu 3/3
+UWAGA: Błąd utworu 2/3: Symulowane zawieszenie / błąd sieci
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmps6tjhsqv\Test Playlista
+Wykryto playlistę: Single (1 pozycji)
+[ydl_opts] {'outtmpl': 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpgyg47hpa\\Single\\%(playlist_index)02d - %(title)s.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3900A0>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+UWAGA: Nie udało się osadzić metadanych w 01 - Solo.mp3: Command '['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\tmpgyg47hpa\\Single\\01 - Solo.mp3', '-c', 'copy', '-metadata', 'title=Solo', '-metadata', 'track=1', '-id3v2_version', '3', 'C:\\Users\\sirda\\AppData\\Local\\Temp\\01 - Solo_meta.mp3']' returned non-zero exit status 3199971767.
+Gotowe: playlista zapisana do C:\Users\sirda\AppData\Local\Temp\tmpgyg47hpa\Single
+[download]  50.0% of 0.95MiB at 1.00MiB/s ETA 123:03  test.mp4
+[download]  50.0% of 0.95MiB at 1.00MiB/s ETA 123:03  test.mp4
+[download]  50.0% of 0.95MiB at 1.00MiB/s ETA --:--  test.mp4
+[download] Zakończono pobieranie: test.mp4
+BŁĄD: Pobieranie zasobu Spotify typu 'playlist' wymaga narzędzia spotdl (tylko tryb MP3).
+Zainstaluj je poleceniem: pip install spotdl
+BŁĄD: Pobieranie zasobu Spotify typu 'playlist' wymaga narzędzia spotdl (tylko tryb MP3).
+Zainstaluj je poleceniem: pip install spotdl
+Spotify: brak spotdl — używam wbudowanego wyszukiwania na YouTube…
+Wykryto utwór Spotify: Rick Astley - Never Gonna Give You Up
+[ydl_opts] {'outtmpl': '\\tmp\\out\\Rick Astley - Never Gonna Give You Up.%(ext)s', 'quiet': True, 'no_warnings': False, 'logger': <yt2mp3.yt_dlp_utils._YdlLogger object at 0x000002159A3EDA40>, 'progress_hooks': [], 'postprocessor_hooks': [], 'noupdate': True, 'format': 'bestaudio/best', 'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '0'}]}
+Gotowe: zapisano utwór ze Spotify jako MP3 w \tmp\out

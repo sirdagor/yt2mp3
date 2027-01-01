@@ -1351,8 +1351,9 @@ class Yt2Mp3Gui:
         stream = _GuiLogStream(lambda line: self.root.after(0, self._handle_output_line, line))
         rc = 0
         # Loguj jakie źródło ciasteczek będzie używane (plik ma priorytet nad przeglądarką)
+        # Logujemy tylko nazwę pliku, nie pełną ścieżkę (prywatność).
         if cookiefile:
-            self.root.after(0, self._log, f"Ciasteczka: plik {cookiefile}")
+            self.root.after(0, self._log, f"Ciasteczka: plik {Path(cookiefile).name}")
         elif cookies_from_browser:
             self.root.after(0, self._log, f"Ciasteczka: przeglądarka {cookies_from_browser}")
 
@@ -1368,7 +1369,7 @@ class Yt2Mp3Gui:
                 # Reddit przez podproces — wyizolowuje yt-dlp/ffmpeg w osobnym procesie,
                 # który po zakończeniu zwolni wszystkie uchwyty do plików (brak blokady na Windows).
                 python_exe = (
-                    r"C:\Users\sirda\.hermes\tools\python-3.14.9+20261021-win32-x64\python.exe"
+                    sys.executable
                     if getattr(sys, "frozen", False)
                     else sys.executable
                 )
@@ -1509,15 +1510,10 @@ class Yt2Mp3Gui:
                 "normalize": False,
                 "metadata": metadata,
                 "skip_existing": False,
-                "retag": True,
+                "retag": retag,
                 "max_workers": self.workers_var.get() if self.workers_enabled_var.get() else 1,
-                # cookiefile ma pierwszeństwo przed cookiesfrombrowser (yt-dlp
-                # próbuje najpierw cookiesfrombrowser i przy błędzie DPAPI nie
-                # przechodzi do cookiefile, co powoduje 403 zamiast pobrania)
-                "cookies_from_browser": None if self.cookies_file_var.get() else (
-                    self.cookies_browser_var.get() if self.cookies_enabled_var.get() else None
-                ),
-                "cookiefile": self.cookies_file_var.get() if self.cookies_file_var.get() else None,
+                "cookies_from_browser": _cookies_from_browser,
+                "cookiefile": _cookiefile,
             },
             daemon=True,
         )
