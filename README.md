@@ -204,10 +204,17 @@ Unit tests live in `tests/unit_tests.py` (**102 tests**) and cover:
 - `_build_ydl_opts` — no `extract_flat` key (prevented Reddit API 403 in `extract_info`)
 - GUI cookies priority — `cookiefile` (`Y:/cookies.txt`) wins over browser cookies; fallback to browser when file missing
 
+Privacy & security tests live in `tests/test_privacy.py` (**18 tests**) and cover:
+
+- `noupdate = True` — yt-dlp auto-update is blocked
+- Cookie log sanitization — only the cookie *file name* is logged, never the full path
+- Error message sanitization — query strings (e.g. `?token=secret`) are stripped from URLs in logs
+- URL validation — `file://`, `ftp://`, `javascript:`, `data:`, `about:`, `chrome://`, `edge://` schemes are blocked; only `http`/`https` allowed
+
 Run them without network access (`yt-dlp` is stubbed):
 
 ```powershell
-python -m unittest tests.unit_tests -v
+python -m unittest tests.unit_tests tests.test_privacy -v
 ```
 
 ## Building a standalone `.exe`

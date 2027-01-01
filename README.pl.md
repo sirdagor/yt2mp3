@@ -204,10 +204,17 @@ Testy jednostkowe znajdują się w `tests/unit_tests.py` (**102 testy**) i pokry
 - `_build_ydl_opts` — brak klucza `extract_flat` (zapobiegał błędom Reddit API 403 w `extract_info`)
 - Priorytet ciasteczek w GUI — `cookiefile` (`Y:/cookies.txt`) wygrywa z przeglądarką; fallback do przeglądarki gdy plik brakuje
 
+Testy prywatności i bezpieczeństwa znajdują się w `tests/test_privacy.py` (**18 testy**) i pokrywają:
+
+- `noupdate = True` — zablokowana automatyczna aktualizacja yt-dlp
+- Sanitizacja logów ciasteczek — w logach tylko nazwa pliku, nigdy pełna ścieżka
+- Sanitizacja komunikatów błędów — zapytania w URL (np. `?token=secret`) są usuwane z logów
+- Walidacja URL — zablokowane schematy `file://`, `ftp://`, `javascript:`, `data:`, `about:`, `chrome://`, `edge://`; dozwolone tylko `http`/`https`
+
 Uruchomienie bez dostępu do sieci (`yt-dlp` jest zastępowane atrapą):
 
 ```powershell
-python -m unittest tests.unit_tests -v
+python -m unittest tests.unit_tests tests.test_privacy -v
 ```
 
 ## Budowanie samodzielnego `.exe`
