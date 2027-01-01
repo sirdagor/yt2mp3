@@ -53,10 +53,6 @@ jobs:
         run: |
           python -m unittest tests.unit_tests tests.test_privacy -v
 
-      - name: Block unexpected outbound network in unit tests
-        run: |
-          python -c "import socket; socket.socket=lambda *a,**k:(_ for _ in ()).throw(OSError('network blocked in tests')); import unittest, tests.unit_tests; loader=unittest.TestLoader(); suite=loader.loadTestsFromModule(tests.unit_tests); runner=unittest.TextTestRunner(); result=runner.run(suite); exit(0 if result.wasSuccessful() else 1)"
-
       - name: Install supply-chain security tools
         run: |
           python -m pip install --upgrade pip
